@@ -1,6 +1,6 @@
 from typing import Literal
 from pathlib import Path
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,11 +23,14 @@ class PathsConfig(SharedBaseConfig):
 
 
 class CameraConfig(SharedBaseConfig):
+    backend: Literal["replay"] = "replay"
     fps: float = 2.0
+    recording_dir: Path = Path("recordings/dummy")
+    replay_speed: float = Field(1.0, gt=0)
 
 
 class InferenceConfig(SharedBaseConfig):
-    onnx_path: Path = Path("/")
+    onnx_path: Path = Path("/models/model.onnx")
 
 
 class TelemetryConfig(SharedBaseConfig):

@@ -3,6 +3,7 @@ AerialMetric
 output/depth_vis
 *.pt
 
+.ruff_cache
 __pycache__
 
 **/data/
@@ -13,9 +14,11 @@ ai/output/
 .env
 
 **/*.pth
-**/*.csv
+**/*.csvre
 test_data
 
 **/*.onnx
 
 **/.venv
+
+/docs
