@@ -3,10 +3,10 @@ revision = 5
 requires-python = ">=3.11, <3.13"
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'win32'",
-    "python_full_version < '3.12' and sys_platform == 'win32'",
     "python_full_version >= '3.12' and sys_platform != 'darwin' and sys_platform != 'win32'",
-    "python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32'",
     "python_full_version >= '3.12' and sys_platform == 'darwin'",
+    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'win32'",
     "python_full_version < '3.12' and sys_platform == 'darwin'",
 ]
 
@@ -78,6 +78,7 @@ dependencies = [
     { name = "fastapi", extra = ["standard"] },
     { name = "fastapi-injector" },
     { name = "injector" },
+    { name = "mavsdk" },
     { name = "peft" },
     { name = "pillow" },
     { name = "pydantic" },
@@ -93,6 +94,7 @@ requires-dist = [
     { name = "fastapi", extras = ["standard"], specifier = ">=0.138.0" },
     { name = "fastapi-injector", specifier = ">=0.9.0" },
     { name = "injector", specifier = ">=0.24.0" },
+    { name = "mavsdk", specifier = ">=4.5.0" },
     { name = "peft", specifier = ">=0.19.1" },
     { name = "pillow", specifier = ">=11.3.0" },
     { name = "pydantic", specifier = ">=2.13.3" },
@@ -915,6 +917,20 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/0f/d9/a1218a31fa2d8082eb893548990ad09a2005ebda1b2b89dad88a8308e51a/matplotlib-3.11.2-pp311-pypy311_pp73-macosx_10_15_x86_64.whl", hash = "sha256:854df8d7dfe9fdffcbaa6f39e44a6c24b409cb4d7561fbc09213b157d833f6a6", size = 9457702, upload-time = "2026-09-11T19:05:22.086Z" },
     { url = "https://files.pythonhosted.org/packages/68/d7/a9fde05d87c3c853f233ec20c5b5c3a1c86035e1ed4bfa397cd54d46ec90/matplotlib-3.11.2-pp311-pypy311_pp73-macosx_11_0_arm64.whl", hash = "sha256:eac4b07d4e3743b172451e122ea964f72f152879d4f9adcf3f3d33e518f12ead", size = 9287753, upload-time = "2026-09-11T19:05:24.677Z" },
     { url = "https://files.pythonhosted.org/packages/ec/79/ea2ae4eab84f011c1dc8145864f78e5a63adda8efb95557ef36cc38e6da2/matplotlib-3.11.2-pp311-pypy311_pp73-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:7ef7a53b66780e5d942923724f08577fbc5be1f7322da0f0f3f9dcaa45dd803d", size = 9848259, upload-time = "2026-09-11T19:05:27.455Z" },
+]
+
+[[package]]
+name = "mavsdk"
+version = "4.5.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9f/c9/7a9df4efc724cd829cf437ba89d8d4b3d25cf6cbc8dec64d47844aad056a/mavsdk-4.5.0-cp38-abi3-macosx_15_0_arm64.whl", hash = "sha256:08ee12b47dd94183f965e95d465c379247e1f47090c7f40137b23caa47f398a0", size = 5728002, upload-time = "2026-12-11T01:45:23.341Z" },
+    { url = "https://files.pythonhosted.org/packages/87/ee/9b9d44ade557739840eb592474dd0586c3dbe109b5ae270c1b8ab999dad6/mavsdk-4.5.0-cp38-abi3-macosx_15_0_x86_64.whl", hash = "sha256:bc9f892c4e1b6c7c12e0352b34d379a884a83ffaf834e48a96ca85af61d760b9", size = 5502091, upload-time = "2026-12-11T01:45:25.899Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/46/96c79f6a316890a87f6d349ee2126e8a8cf4eaf1079d8340b73830b54ce9/mavsdk-4.5.0-cp38-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:f5ed4ebf1d1e201550b834c17b3e589149852920993e85566c294ae915e4d89d", size = 6594942, upload-time = "2026-12-11T01:45:28.526Z" },
+    { url = "https://files.pythonhosted.org/packages/81/76/e3789e8d61f01949864598f8f9841771d189e2ae34ec78d3c6ba0f6df228/mavsdk-4.5.0-cp38-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:508f47dc7209ef0ea5953c9c2664e3105ae412981143f2810d84172c0556c533", size = 6631860, upload-time = "2026-12-11T01:45:30.634Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/2f/01fc3e8a21b53b8e468e1066a8581f8bc4639f7f0deed2a6c0643fa00b01/mavsdk-4.5.0-cp38-abi3-win32.whl", hash = "sha256:f6b5e8daf2318eee3c5cacf7a723aae3c3e9782e7af2a0521f01a6e48fb346d3", size = 5927335, upload-time = "2026-12-11T01:45:32.645Z" },
+    { url = "https://files.pythonhosted.org/packages/15/b6/659f2e54477fb0d9748af001d6e00492e1a4174e324ce1ff2e5dbf5322b5/mavsdk-4.5.0-cp38-abi3-win_amd64.whl", hash = "sha256:d41db2eb9b92bc09b70dfb92c4e7af25bf28bd7ec7c0c5a0993d1b390b2e1352", size = 6824809, upload-time = "2026-12-11T01:45:34.972Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/2a/3b19c780332ddb6f6740adc4f26a752db387648f541ca7bc5c88be304564/mavsdk-4.5.0-cp38-abi3-win_arm64.whl", hash = "sha256:7f0ce78800660facbd6b5c36f4fb734485862fde022cc95749d6633110dfc5dc", size = 6954526, upload-time = "2026-12-11T01:45:37.101Z" },
 ]
 
 [[package]]
