@@ -12,8 +12,9 @@ from pathlib import Path
 from camera.base import Camera
 from camera.replay import ReplayCamera
 from camera.types import Frame
-from config import CameraConfig, Settings
+from config import CameraConfig, Settings, config_hash
 from utils import clock
+from utils.logging import MissionLogger
 
 
 def build_camera(cfg: CameraConfig) -> Camera:
@@ -23,11 +24,15 @@ def build_camera(cfg: CameraConfig) -> Camera:
     raise ValueError(f"unknown camera backend: {cfg.backend}")
 
 
-async def camera_stage(camera: Camera, out: Queue) -> None:
+async def camera_stage(camera: Camera, out: Queue, log: MissionLogger) -> int:
+    """Returns the number of frames the camera produced."""
+    count = 0
     async for frame in camera.frames():
-        # TODO log `frame_captured` (seq, captured_at)
+        log.frame_captured(frame.seq, frame.captured_at)
+        count += 1
         await out.put(frame)
     await out.put(None)
+    return count
 
 
 async def inference_stage(inp: Queue, out: Queue) -> None:
@@ -56,7 +61,18 @@ async def sender_stage(inp: Queue) -> None:
 
 
 async def run(settings: Settings) -> None:
-    # TODO log `run_start` (setup, fault, seed, config hash)
+    # One folder per mission, named by start time, so missions never mix.
+    mission_dir = Path(settings.log.dir) / clock.now().strftime("%Y%m%dT%H%M%SZ")
+    log = MissionLogger(mission_dir / "mission.jsonl").open()
+    try:
+        await run_mission(settings, log)
+    finally:
+        log.close()
+
+
+async def run_mission(settings: Settings, log: MissionLogger) -> None:
+    log.mission_start(config_hash(settings), settings.model_dump(mode="json"))
+    started = clock.monotonic()
     camera = build_camera(settings.camera)
 
     # One queue between each pair of stages (unbounded: frames wait in memory).
@@ -67,12 +83,12 @@ async def run(settings: Settings) -> None:
     # TaskGroup: if one stage crashes, the others are cancelled and the error
     # is raised here, instead of the program hanging with a dead stage.
     async with asyncio.TaskGroup() as tg:
-        tg.create_task(camera_stage(camera, to_inference))
+        camera_task = tg.create_task(camera_stage(camera, to_inference, log))
         tg.create_task(inference_stage(to_inference, to_packager))
         tg.create_task(packager_stage(to_packager, to_sender))
         tg.create_task(sender_stage(to_sender))
 
-    # TODO log `run_end`
+    log.mission_end(camera_task.result(), clock.monotonic() - started)
 
 
 def main() -> None:
