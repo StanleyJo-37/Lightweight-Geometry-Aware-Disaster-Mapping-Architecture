@@ -54,3 +54,6 @@ class MissionLogger:
             frames_captured=frames_captured,
             duration_s=round(duration_s, 3),
         )
+
+    def inference_done(self, seq: int, ms: float) -> None:
+        self._write("inference_done", seq=seq, ms=round(ms, 2))

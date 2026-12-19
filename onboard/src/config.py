@@ -22,7 +22,9 @@ class CameraConfig(SharedBaseConfig):
     replay_speed: float = Field(1.0, gt=0)
 
 class InferenceConfig(SharedBaseConfig):
-    onnx_path: Path = Path("/models/model.onnx")
+    backend: Literal["fake"] = "fake"  # later: "onnx"
+    seed: int = 0
+    onnx_path: Path = Path("models/model.onnx")
 
 class TelemetryConfig(SharedBaseConfig):
     telemetry_val: float = 2.0
