@@ -7,8 +7,8 @@ from inference.base import MODEL_SIZE, NUM_CLASSES, Inference, InferenceResult
 GRID = 16  # the fake segmentation is a GRID x GRID mosaic of class ids
 
 # Rough share of each class (0 background ... 10 pool). Damage classes
-# (3, 4, 5, 8) are rarer, but every class shows up across frames.
-CLASS_WEIGHTS = np.array([30, 8, 14, 6, 5, 3, 3, 12, 4, 12, 3], dtype=float)
+# (3, 4, 5, 7) are rarer, but every class shows up across frames.
+CLASS_WEIGHTS = np.array([30, 8, 14, 6, 5, 3, 12, 4, 3, 12, 3], dtype=float)
 CLASS_WEIGHTS /= CLASS_WEIGHTS.sum()
 
 

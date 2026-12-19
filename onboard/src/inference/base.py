@@ -3,7 +3,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-NUM_CLASSES = 11
+from utils.classes import NUM_CLASSES  # noqa: F401  (re-exported for the inference modules)
+
+
 MODEL_SIZE = 640  # the model works on (and returns) 640 x 640 maps
 
 

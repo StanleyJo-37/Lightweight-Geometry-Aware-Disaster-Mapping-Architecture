@@ -4,6 +4,7 @@ output/depth_vis
 *.pt
 
 .ruff_cache
+.pytest_cache
 __pycache__
 
 **/data/
@@ -22,3 +23,5 @@ test_data
 **/.venv
 
 /docs
+
+onboard/missions/*

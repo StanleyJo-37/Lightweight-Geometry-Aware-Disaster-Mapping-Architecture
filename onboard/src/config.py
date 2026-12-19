@@ -5,6 +5,8 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from utils.classes import SemanticClass
+
 
 class SharedBaseConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -30,7 +32,12 @@ class TelemetryConfig(SharedBaseConfig):
     telemetry_val: float = 2.0
 
 class PackagerConfig(SharedBaseConfig):
-    packager_val: float = 2.0
+    damage_weights: dict[SemanticClass, float] = {
+        SemanticClass.BUILDING_MINOR_DAMAGE: 1.0,
+        SemanticClass.BUILDING_MAJOR_DAMAGE: 2.0,
+        SemanticClass.BUILDING_TOTAL_DESTRUCTION: 3.0,
+        SemanticClass.ROAD_BLOCKED: 1.0,
+    }
 
 class SenderConfig(SharedBaseConfig):
     sender_val: float = 2.0
