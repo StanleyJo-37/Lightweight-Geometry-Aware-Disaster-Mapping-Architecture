@@ -1,0 +1,10 @@
+{"seq": 0, "offset_s": 0.0, "file": "frames/000000.png", "position": {"lat": 0.0, "lon": 0.0, "alt_m": 60.0, "heading_deg": 90.0}}
+{"seq": 1, "offset_s": 0.5, "file": "frames/000001.png", "position": {"lat": 0.0, "lon": 1e-05, "alt_m": 60.0, "heading_deg": 90.0}}
+{"seq": 2, "offset_s": 1.0, "file": "frames/000002.png", "position": {"lat": 0.0, "lon": 2e-05, "alt_m": 60.0, "heading_deg": 90.0}}
+{"seq": 3, "offset_s": 1.5, "file": "frames/000003.png", "position": {"lat": 0.0, "lon": 3e-05, "alt_m": 60.0, "heading_deg": 90.0}}
+{"seq": 4, "offset_s": 2.0, "file": "frames/000004.png", "position": {"lat": 0.0, "lon": 4e-05, "alt_m": 60.0, "heading_deg": 90.0}}
+{"seq": 5, "offset_s": 2.5, "file": "frames/000005.png", "position": {"lat": 0.0, "lon": 5e-05, "alt_m": 60.0, "heading_deg": 90.0}}
+{"seq": 6, "offset_s": 3.0, "file": "frames/000006.png", "position": {"lat": 0.0, "lon": 6e-05, "alt_m": 60.0, "heading_deg": 90.0}}
+{"seq": 7, "offset_s": 3.5, "file": "frames/000007.png", "position": {"lat": 0.0, "lon": 7e-05, "alt_m": 60.0, "heading_deg": 90.0}}
+{"seq": 8, "offset_s": 4.0, "file": "frames/000008.png", "position": {"lat": 0.0, "lon": 8e-05, "alt_m": 60.0, "heading_deg": 90.0}}
+{"seq": 9, "offset_s": 4.5, "file": "frames/000009.png", "position": {"lat": 0.0, "lon": 9e-05, "alt_m": 60.0, "heading_deg": 90.0}}

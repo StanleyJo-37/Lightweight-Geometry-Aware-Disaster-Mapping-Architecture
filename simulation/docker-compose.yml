@@ -1,0 +1,22 @@
+services:
+  px4-gazebo:
+    image: px4io/px4-sitl-gazebo:v1.18.0
+    container_name: px4-gazebo
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+    security_opt:
+      - label=disable # ignore SELinux
+    environment:
+      - PX4_SIM_MODEL=${SIM_MODEL:-gz_x500_mono_cam_down}
+      - PX4_GZ_WORLD=${GZ_WORLD:-baylands}
+      - DISPLAY=${DISPLAY}
+      - XAUTHORITY=/tmp/px4.xauth
+      - QT_QPA_PLATFORM=xcb
+      - LIBGL_ALWAYS_SOFTWARE=1
+      # - HEADLESS=1
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      - /tmp/px4.xauth:/tmp/px4.xauth:ro
+    ipc: host
+    network_mode: host
