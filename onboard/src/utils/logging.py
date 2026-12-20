@@ -6,6 +6,7 @@ from pathlib import Path
 
 from utils import clock
 
+
 class MissionLogger:
     """Writes one JSON object per line (JSONL) describing what happened in a mission run."""
 
@@ -57,3 +58,6 @@ class MissionLogger:
 
     def inference_done(self, seq: int, ms: float) -> None:
         self._write("inference_done", seq=seq, ms=round(ms, 2))
+
+    def packaged(self, seq: int, ms: float, bytes_per_level: dict[str, int]) -> None:
+        self._write("packaged", seq=seq, ms=round(ms, 2), bytes=bytes_per_level)

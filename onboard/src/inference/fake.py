@@ -4,6 +4,7 @@ import numpy as np
 
 from inference.base import MODEL_SIZE, NUM_CLASSES, Inference, InferenceResult
 
+SEG_SIZE = 80  # the real segmentation head returns 80 x 80
 GRID = 16  # the fake segmentation is a GRID x GRID mosaic of class ids
 
 # Rough share of each class (0 background ... 10 pool). Damage classes
@@ -25,9 +26,9 @@ class FakeInference(Inference):
         rng = np.random.default_rng([self._seed, zlib.crc32(image.tobytes())])
         n = MODEL_SIZE
 
-        # Segmentation: random class ids on a coarse grid, blown up to n x n.
+        # Segmentation: random class ids on a coarse grid, blown up to SEG_SIZE x SEG_SIZE.
         cells = rng.choice(NUM_CLASSES, size=(GRID, GRID), p=CLASS_WEIGHTS)
-        seg = np.kron(cells, np.ones((n // GRID, n // GRID))).astype(np.uint8)
+        seg = np.kron(cells, np.ones((SEG_SIZE // GRID, SEG_SIZE // GRID))).astype(np.uint8)
 
         # Depth: about 60 m, sloping across the frame, plus a little noise.
         slope = np.linspace(-3.0, 3.0, n)[None, :]

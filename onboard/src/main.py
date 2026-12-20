@@ -10,15 +10,14 @@ from asyncio import Queue
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import numpy as np
-
 from camera.base import Camera
 from camera.replay import ReplayCamera
-from camera.types import Frame
-from inference.base import Inference, InferenceResult
-from inference.fake import FakeInference
 from config import CameraConfig, InferenceConfig, Settings, config_hash
+from inference.base import Inference
+from inference.fake import FakeInference
+from packager.package import Quality, build_packages
 from utils import clock
+from utils.classes import SemanticClass
 from utils.logging import MissionLogger
 
 
@@ -64,11 +63,21 @@ async def inference_stage(
     await out.put(None)
 
 
-async def packager_stage(inp: Queue, out: Queue) -> None:
+async def packager_stage(
+    inp: Queue,
+    out: Queue,
+    weights: dict[SemanticClass, float],
+    log: MissionLogger,
+) -> None:
+    loop = asyncio.get_running_loop()
     while (item := await inp.get()) is not None:
-        # TODO damage summary + score, three quality levels, PNG encoding
-        # TODO log `packaged` (seq, ms, bytes per level)
-        await out.put(item)
+        frame, result = item
+        started = clock.monotonic()
+        # Resizing and PNG encoding are CPU work (~100 ms), so keep them off the event loop.
+        packages = await loop.run_in_executor(None, build_packages, frame, result, weights)
+        ms = (clock.monotonic() - started) * 1000
+        log.packaged(frame.seq, ms, {q.value: p.size for q, p in packages.items()})
+        await out.put((frame, packages))
     await out.put(None)
 
 
@@ -76,9 +85,10 @@ async def sender_stage(inp: Queue) -> None:
     while (item := await inp.get()) is not None:
         # TODO S1: POST once, drop on failure. Later: disk queue, lanes, policy.
         # TODO log `send_attempt` / `ack` / `send_failed`
-        frame, result = item
-        classes = np.unique(result.seg).tolist()
-        print(frame.seq, clock.to_iso(frame.captured_at), frame.image.shape, "classes:", classes)
+        frame, packages = item
+        sizes = {q.value: f"{p.size / 1024:.0f}KB" for q, p in packages.items()}
+        score = packages[Quality.HIGH].meta["damage"]["score"]
+        print(frame.seq, clock.to_iso(frame.captured_at), "score:", score, sizes)
 
 
 async def run(settings: Settings) -> None:
@@ -109,7 +119,9 @@ async def run_mission(settings: Settings, log: MissionLogger) -> None:
         async with asyncio.TaskGroup() as tg:
             camera_task = tg.create_task(camera_stage(camera, to_inference, log))
             tg.create_task(inference_stage(to_inference, to_packager, model, pool, log))
-            tg.create_task(packager_stage(to_packager, to_sender))
+            tg.create_task(
+                packager_stage(to_packager, to_sender, settings.packager.damage_weights, log)
+            )
             tg.create_task(sender_stage(to_sender))
 
     log.mission_end(camera_task.result(), clock.monotonic() - started)
