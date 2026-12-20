@@ -4,22 +4,17 @@ import httpx
 
 from packager.package import Quality
 from sender.base import Sender
+from sender.meta import build_meta
 from utils import clock
 
 
 class DirectSender(Sender):
-    async def run(self, inp: Queue):
+    async def run(self, inp: Queue) -> None:
         while (item := await inp.get()) is not None:
             frame, packages = item
             package = packages[Quality.HIGH]
             kind = "quick"
-            meta = {
-                "mission_id": self._mission_id,
-                **package.meta,
-                "kind": kind,
-                "sent_at": clock.to_iso(clock.now()),
-                # TODO position (telemetry) and the sender block (queue state, links)
-            }
+            meta = build_meta(package, self._mission_id, kind)
             q = package.quality.value
             self._log.send_attempt(frame.seq, q, kind, package.size)
             started = clock.monotonic()

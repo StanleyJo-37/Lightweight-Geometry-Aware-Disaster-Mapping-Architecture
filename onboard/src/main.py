@@ -17,7 +17,7 @@ from camera.replay import ReplayCamera
 from config import CameraConfig, InferenceConfig, SenderConfig, Settings, config_hash
 from inference.base import Inference
 from inference.fake import FakeInference
-from packager.package import Quality, build_packages
+from packager.package import build_packages
 from sender.uplink import Uplink
 from sender.base import Sender
 from sender.direct import DirectSender
@@ -102,10 +102,6 @@ async def packager_stage(
     await out.put(None)
 
 
-async def sender_stage(inp: Queue, sender: Sender) -> None:
-    """S1: send each frame's high package once, in order. On failure it is lost."""
-    await sender.run(inp)
-
 async def run(settings: Settings) -> str:
     """Returns how the mission ended: completed, signal or aborted."""
     # One folder per mission, named by start time, so missions never mix.
@@ -170,7 +166,7 @@ async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -
                         to_packager, to_sender, settings.packager.damage_weights, log
                     )
                 )
-                tg.create_task(sender_stage(to_sender, sender))
+                tg.create_task(sender.run(to_sender))
     except asyncio.CancelledError:
         # We asked for this cancel (second signal), so handle it here instead of
         # letting it escape. uncancel() tells asyncio the request was handled.

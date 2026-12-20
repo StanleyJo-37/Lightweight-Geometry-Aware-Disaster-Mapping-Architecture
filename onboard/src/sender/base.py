@@ -16,5 +16,5 @@ class Sender(ABC):
         self.undelivered = 0
 
     @abstractmethod
-    async def run(self, inp: Queue):
+    async def run(self, inp: Queue) -> None:
         """Runs send loop on input queue"""

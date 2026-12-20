@@ -19,7 +19,7 @@ class StoredSender(Sender):
         super().__init__(cfg, uplink, mission_id, log)
         self._queue = DiskQueue(cfg.queue_dir)
     
-    async def run(self, inp: Queue):
+    async def run(self, inp: Queue) -> None:
         intake_done = asyncio.Event()
         drain_done = asyncio.Event()
         try:
