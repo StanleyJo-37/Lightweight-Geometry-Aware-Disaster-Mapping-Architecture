@@ -1,0 +1,10 @@
+{"arrived_at": "2026-12-20T08:41:27.105Z", "event": "stored", "frame_seq": 0, "quality": "high", "kind": "quick", "bytes": 1518685, "captured_at": "2026-12-20T08:41:26.915Z", "sent_at": "2026-12-20T08:41:27.083Z"}
+{"arrived_at": "2026-12-20T08:41:27.571Z", "event": "stored", "frame_seq": 1, "quality": "high", "kind": "quick", "bytes": 1519049, "captured_at": "2026-12-20T08:41:27.414Z", "sent_at": "2026-12-20T08:41:27.567Z"}
+{"arrived_at": "2026-12-20T08:41:28.067Z", "event": "stored", "frame_seq": 2, "quality": "high", "kind": "quick", "bytes": 1518809, "captured_at": "2026-12-20T08:41:27.912Z", "sent_at": "2026-12-20T08:41:28.059Z"}
+{"arrived_at": "2026-12-20T08:41:28.570Z", "event": "stored", "frame_seq": 3, "quality": "high", "kind": "quick", "bytes": 1519238, "captured_at": "2026-12-20T08:41:28.413Z", "sent_at": "2026-12-20T08:41:28.564Z"}
+{"arrived_at": "2026-12-20T08:41:29.080Z", "event": "stored", "frame_seq": 4, "quality": "high", "kind": "quick", "bytes": 1519024, "captured_at": "2026-12-20T08:41:28.912Z", "sent_at": "2026-12-20T08:41:29.075Z"}
+{"arrived_at": "2026-12-20T08:41:29.579Z", "event": "stored", "frame_seq": 5, "quality": "high", "kind": "quick", "bytes": 1518544, "captured_at": "2026-12-20T08:41:29.412Z", "sent_at": "2026-12-20T08:41:29.573Z"}
+{"arrived_at": "2026-12-20T08:41:30.069Z", "event": "stored", "frame_seq": 6, "quality": "high", "kind": "quick", "bytes": 1518838, "captured_at": "2026-12-20T08:41:29.912Z", "sent_at": "2026-12-20T08:41:30.064Z"}
+{"arrived_at": "2026-12-20T08:41:30.567Z", "event": "stored", "frame_seq": 7, "quality": "high", "kind": "quick", "bytes": 1518943, "captured_at": "2026-12-20T08:41:30.412Z", "sent_at": "2026-12-20T08:41:30.562Z"}
+{"arrived_at": "2026-12-20T08:41:31.070Z", "event": "stored", "frame_seq": 8, "quality": "high", "kind": "quick", "bytes": 1518566, "captured_at": "2026-12-20T08:41:30.912Z", "sent_at": "2026-12-20T08:41:31.065Z"}
+{"arrived_at": "2026-12-20T08:41:31.570Z", "event": "stored", "frame_seq": 9, "quality": "high", "kind": "quick", "bytes": 1518900, "captured_at": "2026-12-20T08:41:31.412Z", "sent_at": "2026-12-20T08:41:31.566Z"}

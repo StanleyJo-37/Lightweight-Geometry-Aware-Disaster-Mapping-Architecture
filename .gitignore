@@ -1,27 +1,15 @@
-AerialMetric
-
-output/depth_vis
-*.pt
-
-.ruff_cache
-.pytest_cache
-__pycache__
-
-**/data/
-ai/results/
-ai/runs/
-ai/output/
+# Repo-wide only. Project-specific rules live in <project>/.gitignore.
 
 .env
+**/.venv
+__pycache__
+.ruff_cache
+.pytest_cache
 
-**/*.pth
-**/*.csvre
-test_data
-
+# Model weights
+*.pt
+*.pth
 **/*.onnx
 
-**/.venv
-
+# Not tracked on purpose
 /docs
-
-onboard/missions/*

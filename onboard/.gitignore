@@ -1,0 +1,4 @@
+# Output of each mission (logs)
+missions/
+# Recorded camera frames (regenerate the dummy one with scripts/make_dummy_recording.py)
+recordings/

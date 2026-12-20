@@ -13,9 +13,12 @@ class SharedBaseConfig(BaseModel):
 
 class UplinkConfig(SharedBaseConfig):
     url: str = "http://localhost:9000/uplink"
+    timeout_s: float = 10.0
+    timeout_s: float = 10.0
 
 class LogConfig(SharedBaseConfig):
     dir: Path = Path("missions")
+    console: bool = True  # also print each event to stderr
     
 class CameraConfig(SharedBaseConfig):
     backend: Literal["replay"] = "replay"
@@ -40,13 +43,18 @@ class PackagerConfig(SharedBaseConfig):
     }
 
 class SenderConfig(SharedBaseConfig):
-    sender_val: float = 2.0
+    store_and_forward: bool = True
+    adaptive_quality: bool = True
+    damage_first: bool = True
+    multipath_tcp: bool = True
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="DRONE_", env_nested_delimiter="__", extra="forbid"
     )
+    # Names this mission on the ground station. Default: the start timestamp.
+    mission_id: str | None = None
     uplink: UplinkConfig = UplinkConfig()
     log: LogConfig = LogConfig()
     camera: CameraConfig = CameraConfig(replay_speed=1.0)

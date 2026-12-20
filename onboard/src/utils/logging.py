@@ -1,5 +1,6 @@
 import atexit
 import json
+import sys
 import warnings
 from datetime import datetime
 from pathlib import Path
@@ -10,8 +11,9 @@ from utils import clock
 class MissionLogger:
     """Writes one JSON object per line (JSONL) describing what happened in a mission run."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, console: bool = False):
         self._path = Path(path)
+        self._console = console
         self._file = None
 
     def open(self) -> "MissionLogger":
@@ -36,6 +38,26 @@ class MissionLogger:
         else:
             record = {"ts": clock.to_iso(clock.now()), "event": event, **fields}
             self._file.write(json.dumps(record) + "\n")
+            if self._console:
+                print(self._format_console(record), file=sys.stderr, flush=True)
+
+    @staticmethod
+    def _format_console(record: dict, max_len: int = 80) -> str:
+        """One short human-readable line: `10:00:17.500 ack seq=3 quality=high ...`.
+
+        The file keeps the full record. Long values (like the whole config in
+        mission_start) are cut here so the console stays readable.
+        """
+        fields = []
+        for key, value in record.items():
+            if key in ("ts", "event"):
+                continue
+            text = value if isinstance(value, str) else json.dumps(value)
+            if len(text) > max_len:
+                text = text[: max_len - 1] + "…"
+            fields.append(f"{key}={text}")
+        time_of_day = record["ts"][11:-1]  # "2026-12-20T10:00:17.500Z" -> "10:00:17.500"
+        return f"{time_of_day} {record['event']} " + " ".join(fields)
 
     def close(self) -> None:
         """Close the log file. Safe to call more than once, or before open()."""
@@ -49,11 +71,16 @@ class MissionLogger:
     def mission_start(self, config_hash: str, config: dict) -> None:
         self._write("mission_start", config_hash=config_hash, config=config)
 
-    def mission_end(self, frames_captured: int, duration_s: float) -> None:
+    def mission_end(
+        self, frames_captured: int | None, duration_s: float, reason: str = "completed"
+    ) -> None:
+        """`reason`: completed, signal (graceful stop) or aborted (cut short).
+        `frames_captured` is None when it is not known (aborted)."""
         self._write(
             "mission_end",
             frames_captured=frames_captured,
             duration_s=round(duration_s, 3),
+            reason=reason,
         )
 
     def inference_done(self, seq: int, ms: float) -> None:
@@ -61,3 +88,20 @@ class MissionLogger:
 
     def packaged(self, seq: int, ms: float, bytes_per_level: dict[str, int]) -> None:
         self._write("packaged", seq=seq, ms=round(ms, 2), bytes=bytes_per_level)
+
+    def send_attempt(self, seq: int, quality: str, kind: str, lane: str, bytes: int) -> None:
+        self._write("send_attempt", seq=seq, quality=quality, kind=kind, lane=lane, bytes=bytes)
+
+    def ack(self, seq: int, quality: str, kind: str, lane: str, bytes: int, latency_ms: float) -> None:
+        self._write(
+            "ack", seq=seq, quality=quality, kind=kind, lane=lane, bytes=bytes,
+            latency_ms=round(latency_ms, 2),
+        )
+
+    def send_failed(
+        self, seq: int, quality: str, kind: str, lane: str, bytes: int, latency_ms: float, reason: str
+    ) -> None:
+        self._write(
+            "send_failed", seq=seq, quality=quality, kind=kind, lane=lane, bytes=bytes,
+            latency_ms=round(latency_ms, 2), reason=reason,
+        )
