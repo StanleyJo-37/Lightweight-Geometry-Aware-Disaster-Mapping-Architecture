@@ -49,6 +49,7 @@ class SenderConfig(SharedBaseConfig):
     multipath_tcp: bool = True
     queue_dir: Path = Path("queue")
     retry_delay_s: float = 2.0
+    stats_interval_s: float = Field(1.0, gt=0)  # queue_stats event period
     drain_timeout_s: float = 60.0
 
 

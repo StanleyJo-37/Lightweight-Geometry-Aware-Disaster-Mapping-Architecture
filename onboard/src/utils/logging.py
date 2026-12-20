@@ -94,6 +94,10 @@ class MissionLogger:
         """A package is safely on disk, waiting to be sent (store-and-forward only)."""
         self._write("queued", seq=seq, quality=quality, kind=kind, bytes=bytes)
 
+    def queue_stats(self, frames: int, bytes: int) -> None:
+        """Snapshot of the disk queue (store-and-forward only), logged periodically."""
+        self._write("queue_stats", frames=frames, bytes=bytes)
+
     def frame_lost(self, seq: int, quality: str, kind: str, bytes: int, reason: str) -> None:
         """A package was dropped for good (direct sender: no queue, no retry)."""
         self._write(

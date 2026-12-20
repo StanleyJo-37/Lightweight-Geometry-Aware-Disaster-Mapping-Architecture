@@ -42,6 +42,31 @@ class DiskQueue:
         """)
         self._db.execute("UPDATE queue SET state='pending' WHERE state='inflight'")
         self._db.commit()
+        self.orphans_removed = self._remove_orphans()
+
+    def _remove_orphans(self) -> int:
+        """Delete package folders that no row points to. Returns how many.
+
+        Two crashes leave them behind: one between writing the files and
+        inserting the row (a `.tmp` or finished folder with no row), and one
+        between deleting the row and deleting the files in mark_acked. Rows
+        are the truth: a folder with no row will never be sent.
+        """
+        known = {
+            self.to_folder(mission_id, seq, quality)
+            for mission_id, seq, quality in self._db.execute(
+                "SELECT mission_id, frame_seq, quality FROM queue"
+            )
+        }
+        removed = 0
+        for mission_dir in (p for p in self._dir.iterdir() if p.is_dir()):
+            for folder in (p for p in mission_dir.iterdir() if p.is_dir()):
+                if folder not in known:
+                    shutil.rmtree(folder, ignore_errors=True)
+                    removed += 1
+            if not any(mission_dir.iterdir()):
+                mission_dir.rmdir()  # nothing left for this mission
+        return removed
 
     def to_folder(self, mission_id: str, seq: int, quality: str) -> Path:
         return self._dir / mission_id / f"{seq}_{quality}"
@@ -140,6 +165,14 @@ class DiskQueue:
         """How many packages are still queued (pending or in flight)."""
         with self._lock:
             return self._db.execute("SELECT COUNT(*) FROM queue").fetchone()[0]
+
+    def stats(self) -> tuple[int, int]:
+        """(packages, bytes) still queued, pending or in flight."""
+        with self._lock:
+            frames, total = self._db.execute(
+                "SELECT COUNT(*), COALESCE(SUM(bytes), 0) FROM queue"
+            ).fetchone()
+        return frames, total
 
     def close(self) -> None:
         """Close the database. Waits for any query running in another thread

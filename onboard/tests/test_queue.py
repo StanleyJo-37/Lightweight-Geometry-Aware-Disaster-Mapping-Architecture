@@ -138,3 +138,60 @@ def test_close_waits_for_a_query_running_in_another_thread(tmp_path, packages):
     stop.set()
     t.join()
     assert all("closed" in str(e).lower() for e in errors)
+
+
+def test_stats_counts_frames_and_bytes(queue, packages):
+    assert queue.stats() == (0, 0)
+    for p in packages:
+        queue.put(p, "m1", "quick")
+    assert queue.stats() == (3, sum(p.size for p in packages))
+    queue.mark_acked(queue.next())
+    assert queue.stats() == (2, sum(p.size for p in packages[1:]))
+
+
+def test_folder_without_a_row_is_removed_at_startup(tmp_path, packages):
+    # Crash in mark_acked: the row was deleted, the files were not.
+    q = DiskQueue(tmp_path / "q")
+    q.put(packages[0], "m1", "quick")
+    q.put(packages[1], "m1", "quick")
+    folder = q.to_folder("m1", 0, "high")
+    q.mark_acked(q.next())
+    folder.mkdir(parents=True)  # bring back the files of the acked package
+    (folder / "seg.png").write_bytes(b"x")
+    q.close()
+
+    q = DiskQueue(tmp_path / "q")
+    assert q.orphans_removed == 1
+    assert not folder.exists()
+    assert q.next().frame_seq == 1  # the real entry is untouched
+    assert q.load(q.next()).files == packages[1].files
+    q.close()
+
+
+def test_tmp_folder_from_a_crash_during_put_is_removed_at_startup(tmp_path):
+    (tmp_path / "q" / "m1" / "3_high.tmp").mkdir(parents=True)
+    (tmp_path / "q" / "m1" / "3_high.tmp" / "seg.png").write_bytes(b"half")
+    q = DiskQueue(tmp_path / "q")
+    assert q.orphans_removed == 1
+    assert not (tmp_path / "q" / "m1").exists()  # nothing left, so the folder goes too
+    q.close()
+
+
+def test_startup_cleanup_keeps_every_queued_package(tmp_path, packages):
+    q = DiskQueue(tmp_path / "q")
+    for p in packages:
+        q.put(p, "m1", "quick")
+    q.mark_inflight(q.next())
+    q.close()
+
+    q = DiskQueue(tmp_path / "q")
+    assert q.orphans_removed == 0
+    assert q.count() == 3
+    assert all(q.to_folder("m1", s, "high").exists() for s in range(3))
+    q.close()
+
+
+def test_startup_cleanup_on_a_fresh_directory_removes_nothing(tmp_path):
+    q = DiskQueue(tmp_path / "q")
+    assert q.orphans_removed == 0
+    q.close()

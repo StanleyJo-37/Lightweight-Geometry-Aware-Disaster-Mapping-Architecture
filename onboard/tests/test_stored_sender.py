@@ -60,7 +60,8 @@ async def run_sender(tmp_path, handler, n=3, mission_id="m1", **cfg):
 
 
 def names(events) -> list[str]:
-    return [e["event"] for e in events]
+    """Event names, without the periodic queue_stats noise."""
+    return [e["event"] for e in events if e["event"] != "queue_stats"]
 
 
 def packages_left(tmp_path, mission_id="m1") -> list:
@@ -80,7 +81,8 @@ async def test_every_frame_is_queued_then_acked_and_the_queue_is_empty(tmp_path)
 async def test_queued_is_logged_before_the_ack_of_the_same_frame(tmp_path):
     _, events = await run_sender(tmp_path, ack_for, n=1)
     assert names(events) == ["queued", "send_attempt", "ack"]
-    assert events[0]["quality"] == "high" and events[0]["kind"] == "quick"
+    queued = next(e for e in events if e["event"] == "queued")
+    assert queued["quality"] == "high" and queued["kind"] == "quick"
 
 
 async def test_frames_are_delivered_in_order(tmp_path):
@@ -188,3 +190,30 @@ async def test_empty_stream_ends_cleanly(tmp_path):
     sender, events = await run_sender(tmp_path, ack_for, n=0)
     assert names(events) == []
     assert sender.undelivered == 0
+
+
+def stats(events) -> list[dict]:
+    return [e for e in events if e["event"] == "queue_stats"]
+
+
+async def test_queue_stats_are_logged_periodically_while_the_link_is_down(tmp_path):
+    _, events = await run_sender(
+        tmp_path, refuse, drain_timeout_s=0.5, stats_interval_s=0.1
+    )
+    s = stats(events)
+    assert len(s) >= 4  # about every 0.1 s over the 0.5 s drain, plus the last one
+    # The first snapshot may come before intake has queued everything.
+    assert s[-1]["frames"] == 3 and s[-1]["bytes"] > 0
+    assert [e["frames"] for e in s] == sorted(e["frames"] for e in s)
+
+
+async def test_last_queue_stats_shows_an_empty_queue_after_a_clean_run(tmp_path):
+    _, events = await run_sender(tmp_path, ack_for, stats_interval_s=0.05)
+    last = stats(events)[-1]
+    assert (last["frames"], last["bytes"]) == (0, 0)
+
+
+async def test_queue_stats_stop_when_the_sender_finishes(tmp_path):
+    _, events = await run_sender(tmp_path, ack_for, n=1, stats_interval_s=0.05)
+    assert events[-1]["event"] == "queue_stats"
+    assert len(stats(events)) < 20
