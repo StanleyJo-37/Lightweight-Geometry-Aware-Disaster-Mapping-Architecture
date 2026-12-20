@@ -1,7 +1,7 @@
 
 from abc import ABC, abstractmethod
 from typing import AsyncIterator
-from camera.types import Frame
+from onboard.src.onboard.camera.types import Frame
 
 class Camera(ABC):
     @abstractmethod

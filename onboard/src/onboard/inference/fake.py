@@ -2,7 +2,7 @@ import zlib
 
 import numpy as np
 
-from inference.base import MODEL_SIZE, NUM_CLASSES, Inference, InferenceResult
+from onboard.src.onboard.inference.base import MODEL_SIZE, NUM_CLASSES, Inference, InferenceResult
 
 GRID = 16  # the fake segmentation is a GRID x GRID mosaic of class ids
 

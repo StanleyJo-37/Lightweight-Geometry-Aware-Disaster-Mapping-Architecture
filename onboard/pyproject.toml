@@ -1,25 +1,58 @@
 [project]
-name = "app"
+name = "onboard"
 version = "0.1.0"
-description = "Add your description here"
+description = "On-board drone inference and management app for the disaster mapping system"
 readme = "README.md"
-authors = [
-    { name = "StanleyJo-37", email = "stanley.wahjudi@binus.ac.id" }
-]
-requires-python = ">=3.11, <3.13"
+requires-python = "==3.12.3"
 dependencies = [
     "httpx>=0.29.0",
     "mavsdk>=4.5.0",
     "numpy>=2.4.6",
-    "onnxruntime>=1.32.0",
+    "nvidia-modelopt>=0.49.0",
+    "onnx>=1.21.0",
+    "onnxruntime>=1.24.2",
     "pillow>=11.3.0",
     "pydantic>=2.13.3",
     "pydantic-settings>=2.16.4",
+    "tensorrt-cu12>=11.1,<11.2",
+    "tensorrt-cu12-libs>=11.1,<11.2",
+    "tensorrt-cu12-bindings>=11.1,<11.2",
+    "torch-tensorrt>=2.14.0,<2.15",
+    "torch>=2.14.0,<2.15",
     "torchvision>=0.22.1",
+    "ultralytics>=8.4.250",
+    "nvidia-modelopt[onnx]>=0.49.0",
+    "onnx-graphsurgeon>=0.6.1",
+    "onnxslim>=0.1.101",
+    "onnxscript>=0.7.2",
+    "lief>=1.0.0",
+    "polygraphy>=0.53.6",
+    "tensorrt>=11.4.0.106",
 ]
 
+[project.scripts]
+app = "onboard:main"
+
 [tool.uv]
-package = false
+package = true
+override-dependencies = ["tensorrt; sys_platform == 'never'"]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[[tool.uv.index]]
+name = "nvidia"
+url = "https://pypi.nvidia.com"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+torchvision = { index = "pytorch-cu126" }
+tensorrt-cu12 = { index = "nvidia" }
+tensorrt-cu12-libs = { index = "nvidia" }
+tensorrt-cu12-bindings = { index = "nvidia" }
 
 [dependency-groups]
 dev = [
@@ -32,3 +65,7 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14.0"]
+build-backend = "uv_build"

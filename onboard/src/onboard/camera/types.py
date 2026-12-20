@@ -1,10 +1,11 @@
-from dataclasses import dataclass
 from datetime import datetime
-import numpy as np
+from dataclasses import dataclass
+
+import torch
 
 
 @dataclass(frozen=True)
 class Frame:
     seq: int
     captured_at: datetime
-    image: np.ndarray
+    image: torch.Tensor

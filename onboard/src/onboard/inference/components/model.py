@@ -5,8 +5,9 @@ import torch
 import torch.nn.functional as F
 from ultralytics import YOLO
 
-from .decoder_head import DecoderHead
-from .disaster_site_map import DisasterSiteMap
+from .DecoderHead import DecoderHead
+from .SlimDecoderHead import SlimDecoderHead
+from .DisasterSiteMap import DisasterSiteMap
 
 class TriheadSegmentationModel(torch.nn.Module):
   intercepted_features: Optional[List[torch.Tensor]]
@@ -27,6 +28,7 @@ class TriheadSegmentationModel(torch.nn.Module):
     verbose: bool = False,
     extrinsics: Optional[np.ndarray] = None,
     intrinsics: Optional[np.ndarray] = None,
+    slim: bool = False
   ):
     super(TriheadSegmentationModel, self).__init__()
     
@@ -39,6 +41,7 @@ class TriheadSegmentationModel(torch.nn.Module):
     self.intrinsics = intrinsics
     self.include_depth = include_depth
     self.include_normals = include_normals
+    self.slim = slim
     
     yolo_wrapper = YOLO(model=yolo_pt_path, verbose=verbose, )
     self.yolo_backbone = yolo_wrapper.model.to(device)
@@ -71,10 +74,26 @@ class TriheadSegmentationModel(torch.nn.Module):
         self.yolo_backbone.model[module_idx].register_forward_hook(lambda _module, _input, output, idx=i: intercept_feature_map(_module, _input, output, idx))
     
     if self.include_depth:
-      self.depth_head = DecoderHead(out_channels=1, target_size=self.target_size).to(device)
+      self.depth_head = SlimDecoderHead(out_channels=1, target_size=self.target_size).to(device) if self.slim else DecoderHead(out_channels=1, target_size=self.target_size).to(device)
     
     if self.include_normals:
-      self.normal_head = DecoderHead(out_channels=3, target_size=self.target_size).to(device)
+      self.normal_head = SlimDecoderHead(out_channels=3, target_size=self.target_size).to(device) if self.slim else DecoderHead(out_channels=3, target_size=self.target_size).to(device)
+  
+  def merge_lora_model(self) -> None:
+    self.float()
+    self.yolo_backbone = self.yolo_backbone.merge_and_unload()
+  
+  def swap_to_slim(self) -> None:
+    if self.slim:
+      return
+    
+    self.slim = True
+    
+    if self.include_depth:
+      self.depth_head = SlimDecoderHead(out_channels=1, target_size=self.target_size).to(self.device)
+    
+    if self.include_normals:
+      self.normal_head = SlimDecoderHead(out_channels=3, target_size=self.target_size).to(self.device)
   
   def _init_segmentation_head(self, layer: torch.nn.Module):
     torch.nn.init.normal_(layer.weight, mean=0.0, std=0.01)
@@ -82,16 +101,17 @@ class TriheadSegmentationModel(torch.nn.Module):
       torch.nn.init.zeros_(layer.bias)
   
   def forward(self, X: torch.Tensor, *args, **kwds):
-    segmentation_map = self.yolo_backbone._predict_once(X)
+    segmentation_out = self.yolo_backbone._predict_once(X)
     
     depth_out = normal_out = None
     
     p5, p4, p3 = self.intercepted_features[2], self.intercepted_features[1], self.intercepted_features[0]
-
+    
     if self.include_depth:
       depth_out = self.depth_head(p5=p5, p4=p4, p3=p3)
     if self.include_normals:
       normal_out = self.normal_head(p5=p5, p4=p4, p3=p3)
       normal_out = F.normalize(torch.tanh(normal_out), dim=1)
     
-    return segmentation_map, depth_out, normal_out
+    
+    return segmentation_out, depth_out, normal_out

@@ -10,16 +10,17 @@ from asyncio import Queue
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import numpy as np
+import torch
 
-from camera.base import Camera
-from camera.replay import ReplayCamera
-from camera.types import Frame
-from inference.base import Inference, InferenceResult
-from inference.fake import FakeInference
-from config import CameraConfig, InferenceConfig, Settings, config_hash
-from utils import clock
-from utils.logging import MissionLogger
+from onboard.src.onboard.camera.base import Camera
+from onboard.src.onboard.camera.replay import ReplayCamera
+from onboard.src.onboard.camera.types import Frame
+from onboard.src.onboard.inference.base import Inference, InferenceResult
+from onboard.src.onboard.inference.fake import FakeInference
+from onboard.src.onboard.config import CameraConfig, InferenceConfig, Settings, config_hash
+from onboard.src.onboard.utils import clock
+from onboard.src.onboard.utils.logging import MissionLogger
+from onboard.src.onboard.factory.lifespan import setup_manager
 
 
 def build_camera(cfg: CameraConfig) -> Camera:
@@ -77,7 +78,7 @@ async def sender_stage(inp: Queue) -> None:
         # TODO S1: POST once, drop on failure. Later: disk queue, lanes, policy.
         # TODO log `send_attempt` / `ack` / `send_failed`
         frame, result = item
-        classes = np.unique(result.seg).tolist()
+        classes = torch.unique(result.seg).tolist()
         print(frame.seq, clock.to_iso(frame.captured_at), frame.image.shape, "classes:", classes)
 
 
@@ -115,9 +116,11 @@ async def run_mission(settings: Settings, log: MissionLogger) -> None:
     log.mission_end(camera_task.result(), clock.monotonic() - started)
 
 
-def main() -> None:
+async def main() -> None:
     settings = Settings()  # created once here, then passed down
-    asyncio.run(run(settings))
+    lifespan = setup_manager()
+    async with lifespan.run() as states:
+        asyncio.run(run(settings, states))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import warnings
 from datetime import datetime
 from pathlib import Path
 
-from utils import clock
+from onboard.src.onboard.utils import clock
 
 class MissionLogger:
     """Writes one JSON object per line (JSONL) describing what happened in a mission run."""
