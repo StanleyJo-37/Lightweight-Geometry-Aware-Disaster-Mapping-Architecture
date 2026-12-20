@@ -15,7 +15,6 @@ class SharedBaseConfig(BaseModel):
 class UplinkConfig(SharedBaseConfig):
     url: str = "http://localhost:9000/uplink"
     timeout_s: float = 10.0
-    timeout_s: float = 10.0
 
 class LogConfig(SharedBaseConfig):
     dir: Path = Path("missions")
@@ -44,12 +43,13 @@ class PackagerConfig(SharedBaseConfig):
     }
 
 class SenderConfig(SharedBaseConfig):
-    store_and_forward: bool = True
+    store_and_forward: bool = False
     adaptive_quality: bool = True
     damage_first: bool = True
     multipath_tcp: bool = True
     queue_dir: Path = Path("queue")
     retry_delay_s: float = 2.0
+    drain_timeout_s: float = 60.0
 
 
 class Settings(BaseSettings):

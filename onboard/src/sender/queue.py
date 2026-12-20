@@ -135,3 +135,14 @@ class DiskQueue:
             self.to_folder(entry.mission_id, entry.frame_seq, entry.quality),
             ignore_errors=True,
         )
+
+    def count(self) -> int:
+        """How many packages are still queued (pending or in flight)."""
+        with self._lock:
+            return self._db.execute("SELECT COUNT(*) FROM queue").fetchone()[0]
+
+    def close(self) -> None:
+        """Close the database. Waits for any query running in another thread
+        (a cancelled to_thread call keeps running), so it never closes under it."""
+        with self._lock:
+            self._db.close()

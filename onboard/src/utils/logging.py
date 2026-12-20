@@ -74,7 +74,8 @@ class MissionLogger:
     def mission_end(
         self, frames_captured: int | None, duration_s: float, reason: str = "completed"
     ) -> None:
-        """`reason`: completed, signal (graceful stop) or aborted (cut short).
+        """`reason`: completed, signal (graceful stop), drain_timeout (ended with
+        packages still queued) or aborted (cut short).
         `frames_captured` is None when it is not known (aborted)."""
         self._write(
             "mission_end",
@@ -88,6 +89,20 @@ class MissionLogger:
 
     def packaged(self, seq: int, ms: float, bytes_per_level: dict[str, int]) -> None:
         self._write("packaged", seq=seq, ms=round(ms, 2), bytes=bytes_per_level)
+
+    def queued(self, seq: int, quality: str, kind: str, bytes: int) -> None:
+        """A package is safely on disk, waiting to be sent (store-and-forward only)."""
+        self._write("queued", seq=seq, quality=quality, kind=kind, bytes=bytes)
+
+    def frame_lost(self, seq: int, quality: str, kind: str, bytes: int, reason: str) -> None:
+        """A package was dropped for good (direct sender: no queue, no retry)."""
+        self._write(
+            "frame_lost", seq=seq, quality=quality, kind=kind, bytes=bytes, reason=reason
+        )
+
+    def drain_timeout(self, remaining: int) -> None:
+        """The end-of-mission wait ran out with packages still queued on disk."""
+        self._write("drain_timeout", remaining=remaining)
 
     def send_attempt(self, seq: int, quality: str, kind: str, bytes: int) -> None:
         self._write("send_attempt", seq=seq, quality=quality, kind=kind, bytes=bytes)

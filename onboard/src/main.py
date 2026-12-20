@@ -6,21 +6,22 @@ recording drains through the whole pipeline and the program exits by itself.
 """
 
 import asyncio
+import signal
+import sys
 from asyncio import Queue
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import signal
-import sys
-
-import httpx
 
 from camera.base import Camera
 from camera.replay import ReplayCamera
-from config import CameraConfig, InferenceConfig, Settings, config_hash
+from config import CameraConfig, InferenceConfig, SenderConfig, Settings, config_hash
 from inference.base import Inference
 from inference.fake import FakeInference
-from sender.uplink import Uplink
 from packager.package import Quality, build_packages
+from sender.uplink import Uplink
+from sender.base import Sender
+from sender.direct import DirectSender
+from sender.stored import StoredSender
 from utils import clock
 from utils.classes import SemanticClass
 from utils.logging import MissionLogger
@@ -40,7 +41,18 @@ def build_inference(cfg: InferenceConfig) -> Inference:
     raise ValueError(f"unknown inference backend: {cfg.backend}")
 
 
-async def camera_stage(camera: Camera, out: Queue, log: MissionLogger, stop: asyncio.Event) -> int:
+def build_sender(
+    cfg: SenderConfig, mission_id: str, uplink: Uplink, log: MissionLogger
+) -> Sender:
+    if cfg.store_and_forward:
+        return StoredSender(cfg=cfg, mission_id=mission_id, uplink=uplink, log=log)
+    else:
+        return DirectSender(cfg=cfg, mission_id=mission_id, uplink=uplink, log=log)
+
+
+async def camera_stage(
+    camera: Camera, out: Queue, log: MissionLogger, stop: asyncio.Event
+) -> int:
     """Returns the number of frames the camera produced."""
     count = 0
     async for frame in camera.frames():
@@ -81,40 +93,18 @@ async def packager_stage(
         frame, result = item
         started = clock.monotonic()
         # Resizing and PNG encoding are CPU work (~100 ms), so keep them off the event loop.
-        packages = await loop.run_in_executor(None, build_packages, frame, result, weights)
+        packages = await loop.run_in_executor(
+            None, build_packages, frame, result, weights
+        )
         ms = (clock.monotonic() - started) * 1000
         log.packaged(frame.seq, ms, {q.value: p.size for q, p in packages.items()})
         await out.put((frame, packages))
     await out.put(None)
 
 
-async def sender_stage(
-    inp: Queue, uplink: Uplink, mission_id: str, log: MissionLogger
-) -> None:
+async def sender_stage(inp: Queue, sender: Sender) -> None:
     """S1: send each frame's high package once, in order. On failure it is lost."""
-    while (item := await inp.get()) is not None:
-        # TODO later setups: disk queue, quick/upgrade priority, adaptive level, damage-first
-        frame, packages = item
-        package = packages[Quality.HIGH]
-        kind = "quick"
-        meta = {
-            "mission_id": mission_id,
-            **package.meta,
-            "kind": kind,
-            "sent_at": clock.to_iso(clock.now()),
-            # TODO position (telemetry) and the sender block (queue state, links)
-        }
-        q = package.quality.value
-        log.send_attempt(frame.seq, q, kind, package.size)
-        started = clock.monotonic()
-        try:
-            await uplink.send(package, meta)
-        except httpx.HTTPError as e:
-            ms = (clock.monotonic() - started) * 1000
-            log.send_failed(frame.seq, q, kind, package.size, ms, type(e).__name__)
-        else:
-            ms = (clock.monotonic() - started) * 1000
-            log.ack(frame.seq, q, kind, package.size, ms)
+    await sender.run(inp)
 
 async def run(settings: Settings) -> str:
     """Returns how the mission ended: completed, signal or aborted."""
@@ -137,6 +127,7 @@ async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -
     camera = build_camera(settings.camera)
     model = build_inference(settings.inference)
     uplink = Uplink(settings.uplink.url, settings.uplink.timeout_s)
+    sender = build_sender(settings.sender, mission_id, uplink, log)
 
     # First signal: stop the camera and let the pipeline drain.
     # Second signal: give up draining and cancel this task.
@@ -168,10 +159,18 @@ async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -
     try:
         with ThreadPoolExecutor(max_workers=1) as pool:
             async with asyncio.TaskGroup() as tg:
-                camera_task = tg.create_task(camera_stage(camera, to_inference, log, stop))
-                tg.create_task(inference_stage(to_inference, to_packager, model, pool, log))
-                tg.create_task(packager_stage(to_packager, to_sender, settings.packager.damage_weights, log))
-                tg.create_task(sender_stage(to_sender, uplink, mission_id, log))
+                camera_task = tg.create_task(
+                    camera_stage(camera, to_inference, log, stop)
+                )
+                tg.create_task(
+                    inference_stage(to_inference, to_packager, model, pool, log)
+                )
+                tg.create_task(
+                    packager_stage(
+                        to_packager, to_sender, settings.packager.damage_weights, log
+                    )
+                )
+                tg.create_task(sender_stage(to_sender, sender))
     except asyncio.CancelledError:
         # We asked for this cancel (second signal), so handle it here instead of
         # letting it escape. uncancel() tells asyncio the request was handled.
@@ -182,13 +181,22 @@ async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -
             loop.remove_signal_handler(sig)
         await uplink.aclose()
 
-    reason = "aborted" if aborted else "signal" if stop.is_set() else "completed"
+    if aborted:
+        reason = "aborted"
+    elif sender.undelivered:
+        reason = "drain_timeout"  # ended with packages still queued on disk
+    elif stop.is_set():
+        reason = "signal"
+    else:
+        reason = "completed"
     # An aborted camera stage never reported its count.
 
     if camera_task:
         done = camera_task.done() and not camera_task.cancelled()
-        log.mission_end(camera_task.result() if done else None, clock.monotonic() - started, reason)
-        
+        log.mission_end(
+            camera_task.result() if done else None, clock.monotonic() - started, reason
+        )
+
     return reason
 
 
@@ -196,7 +204,9 @@ def main() -> None:
     settings = Settings()
     reason = asyncio.run(run(settings))
     if reason == "aborted":
-        sys.exit(130) 
+        sys.exit(130)
+    if reason == "drain_timeout":
+        sys.exit(3)  # finished, but packages are still queued on disk
 
 
 if __name__ == "__main__":

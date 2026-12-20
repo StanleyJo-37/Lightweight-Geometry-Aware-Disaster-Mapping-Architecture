@@ -1,0 +1,100 @@
+import asyncio
+from asyncio.queues import Queue
+
+import httpx
+
+from config import SenderConfig
+from packager.package import Quality
+from sender.base import Sender
+from sender.meta import build_meta
+from sender.queue import DiskQueue
+from sender.uplink import Uplink
+from utils.logging import MissionLogger
+from utils import clock
+
+
+class StoredSender(Sender):
+
+    def __init__(self, cfg: SenderConfig, uplink: Uplink, mission_id: str, log: MissionLogger) -> None:
+        super().__init__(cfg, uplink, mission_id, log)
+        self._queue = DiskQueue(cfg.queue_dir)
+    
+    async def run(self, inp: Queue):
+        intake_done = asyncio.Event()
+        try:
+            async with asyncio.TaskGroup() as tg:
+                tg.create_task(self._intake(inp, intake_done))
+                tg.create_task(self._drain(intake_done))
+        finally:
+            self._queue.close()
+
+    async def _intake(
+        self, inp: Queue, intake_done: asyncio.Event
+    ) -> None:
+        try:
+            while (item := await inp.get()) is not None:
+                frame, packages = item
+                package = packages[Quality.HIGH]
+                kind = "quick"
+                await asyncio.to_thread(
+                    self._queue.put, package, self._mission_id, kind
+                )
+                self._log.queued(frame.seq, package.quality.value, kind, package.size)
+        finally:
+            intake_done.set()
+        
+    
+    async def _drain(
+        self, intake_done: asyncio.Event
+    ) -> None:
+        """Send queued packages until the queue is empty and intake is done.
+
+        Once intake is done, waits at most `drain_timeout_s` for the queue to
+        empty. Entries still queued then stay on disk for a later restart.
+        """
+        deadline: float | None = None
+        while True:
+            if deadline is None and intake_done.is_set():
+                deadline = clock.monotonic() + self._cfg.drain_timeout_s
+            if deadline is not None and clock.monotonic() >= deadline:
+                remaining = await asyncio.to_thread(self._queue.count)
+                if remaining:
+                    self.undelivered = remaining
+                    self._log.drain_timeout(remaining)
+                break
+            entry = await asyncio.to_thread(self._queue.next)
+            if entry is None:
+                if intake_done.is_set():
+                    break
+                await asyncio.sleep(0.1)
+                continue
+
+            await asyncio.to_thread(self._queue.mark_inflight, entry)
+            package = await asyncio.to_thread(self._queue.load, entry)
+
+            meta = build_meta(package, entry.mission_id, entry.kind)
+            self._log.send_attempt(
+                entry.frame_seq, entry.quality, entry.kind, entry.bytes
+            )
+            started = clock.monotonic()
+
+            try:
+                await self._uplink.send(package, meta)
+            except httpx.HTTPError as e:
+                ms = (clock.monotonic() - started) * 1000
+                self._log.send_failed(
+                    entry.frame_seq,
+                    entry.quality,
+                    entry.kind,
+                    entry.bytes,
+                    ms,
+                    type(e).__name__,
+                )
+                await asyncio.to_thread(self._queue.requeue, entry)
+                await asyncio.sleep(self._cfg.retry_delay_s)
+            else:
+                ms = (clock.monotonic() - started) * 1000
+                self._log.ack(
+                    entry.frame_seq, entry.quality, entry.kind, entry.bytes, ms
+                )
+                await asyncio.to_thread(self._queue.mark_acked, entry)

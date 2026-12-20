@@ -9,8 +9,9 @@ import numpy as np
 import pytest
 
 from camera.types import Frame
+from config import SenderConfig
 from inference.fake import FakeInference
-from main import sender_stage
+from sender.direct import DirectSender
 from packager.package import build_packages
 from sender.uplink import Uplink
 from utils.logging import MissionLogger
@@ -42,7 +43,7 @@ async def run_stage(tmp_path, items, handler):
     for item in items:
         await q.put(item)
     await q.put(None)
-    await asyncio.wait_for(sender_stage(q, uplink, "m1", log), timeout=5)
+    await asyncio.wait_for(DirectSender(SenderConfig(), uplink, "m1", log).run(q), timeout=5)
     log.close()
     await uplink.aclose()
     lines = (tmp_path / "m.jsonl").read_text().splitlines()
@@ -101,7 +102,7 @@ async def test_transport_failure_is_logged_and_the_frame_is_dropped(tmp_path, it
         raise error(request)
 
     events = await run_stage(tmp_path, items, handler)
-    assert [e["event"] for e in events] == ["send_attempt", "send_failed"] * 3
+    assert [e["event"] for e in events] == ["send_attempt", "send_failed", "frame_lost"] * 3
     assert all(e["reason"] == reason for e in events if e["event"] == "send_failed")
     assert not any(e["event"] == "ack" for e in events)
 
@@ -113,7 +114,7 @@ async def test_one_failure_does_not_stop_later_frames(tmp_path, items):
 
     events = await run_stage(tmp_path, items, handler)
     outcomes = [(e["event"], e["seq"]) for e in events if e["event"] != "send_attempt"]
-    assert outcomes == [("ack", 0), ("send_failed", 1), ("ack", 2)]
+    assert outcomes == [("ack", 0), ("send_failed", 1), ("frame_lost", 1), ("ack", 2)]
     failed = next(e for e in events if e["event"] == "send_failed")
     assert failed["reason"] == "HTTPStatusError"
 
@@ -123,8 +124,25 @@ async def test_a_wrong_ack_counts_as_failed(tmp_path, items):
         return httpx.Response(200, json={"ok": True, "frame_seq": 99, "quality": "high"})
 
     events = await run_stage(tmp_path, items[:1], handler)
-    assert [e["event"] for e in events] == ["send_attempt", "send_failed"]
+    assert [e["event"] for e in events] == ["send_attempt", "send_failed", "frame_lost"]
 
 
 async def test_stage_ends_on_empty_stream(tmp_path):
     assert await run_stage(tmp_path, [], ack_for) == []
+
+
+async def test_every_failed_frame_is_logged_as_lost_with_its_reason(tmp_path, items):
+    def handler(request):
+        meta, _ = parse(request)
+        return httpx.Response(503) if meta["frame_seq"] == 1 else ack_for(request)
+
+    events = await run_stage(tmp_path, items, handler)
+    lost = [e for e in events if e["event"] == "frame_lost"]
+    assert [e["seq"] for e in lost] == [1]
+    assert lost[0]["reason"] == "HTTPStatusError"
+    assert lost[0]["quality"] == "high" and lost[0]["bytes"] == items[1][1]["high"].size
+
+
+async def test_no_frame_is_lost_when_every_send_succeeds(tmp_path, items):
+    events = await run_stage(tmp_path, items, ack_for)
+    assert not any(e["event"] == "frame_lost" for e in events)
