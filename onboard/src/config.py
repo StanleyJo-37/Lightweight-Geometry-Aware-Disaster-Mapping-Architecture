@@ -1,3 +1,4 @@
+
 import hashlib
 import json
 from typing import Literal
@@ -47,6 +48,7 @@ class SenderConfig(SharedBaseConfig):
     adaptive_quality: bool = True
     damage_first: bool = True
     multipath_tcp: bool = True
+    queue_dir: Path = Path("queue")
 
 
 class Settings(BaseSettings):

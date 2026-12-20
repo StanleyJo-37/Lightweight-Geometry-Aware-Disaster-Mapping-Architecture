@@ -2,3 +2,5 @@
 missions/
 # Recorded camera frames (regenerate the dummy one with scripts/make_dummy_recording.py)
 recordings/
+# Queue SQL Lite database
+queue/
