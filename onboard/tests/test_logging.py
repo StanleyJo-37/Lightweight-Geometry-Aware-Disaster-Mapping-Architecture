@@ -6,7 +6,7 @@ from utils.logging import MissionLogger
 def test_console_prints_a_short_line_and_file_keeps_full_record(tmp_path, capsys):
     log = MissionLogger(tmp_path / "m.jsonl", console=True).open()
     log.mission_start("abc123", {"big": "x" * 500})
-    log.ack(3, "high", "quick", "quick", 1000, 12.5)
+    log.ack(3, "high", "quick", 1000, 12.5)
     log.close()
 
     lines = capsys.readouterr().err.splitlines()

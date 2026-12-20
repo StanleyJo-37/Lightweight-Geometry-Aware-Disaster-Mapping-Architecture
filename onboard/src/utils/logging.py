@@ -89,19 +89,19 @@ class MissionLogger:
     def packaged(self, seq: int, ms: float, bytes_per_level: dict[str, int]) -> None:
         self._write("packaged", seq=seq, ms=round(ms, 2), bytes=bytes_per_level)
 
-    def send_attempt(self, seq: int, quality: str, kind: str, lane: str, bytes: int) -> None:
-        self._write("send_attempt", seq=seq, quality=quality, kind=kind, lane=lane, bytes=bytes)
+    def send_attempt(self, seq: int, quality: str, kind: str, bytes: int) -> None:
+        self._write("send_attempt", seq=seq, quality=quality, kind=kind, bytes=bytes)
 
-    def ack(self, seq: int, quality: str, kind: str, lane: str, bytes: int, latency_ms: float) -> None:
+    def ack(self, seq: int, quality: str, kind: str, bytes: int, latency_ms: float) -> None:
         self._write(
-            "ack", seq=seq, quality=quality, kind=kind, lane=lane, bytes=bytes,
+            "ack", seq=seq, quality=quality, kind=kind, bytes=bytes,
             latency_ms=round(latency_ms, 2),
         )
 
     def send_failed(
-        self, seq: int, quality: str, kind: str, lane: str, bytes: int, latency_ms: float, reason: str
+        self, seq: int, quality: str, kind: str, bytes: int, latency_ms: float, reason: str
     ) -> None:
         self._write(
-            "send_failed", seq=seq, quality=quality, kind=kind, lane=lane, bytes=bytes,
+            "send_failed", seq=seq, quality=quality, kind=kind, bytes=bytes,
             latency_ms=round(latency_ms, 2), reason=reason,
         )

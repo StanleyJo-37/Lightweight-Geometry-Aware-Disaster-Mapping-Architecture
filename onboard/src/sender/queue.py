@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import threading
 
-from packager.package import Package
+from packager.package import Package, Quality
 from utils import clock
 
 @dataclass(frozen=True)
@@ -93,13 +93,32 @@ class DiskQueue:
             ).fetchone()
         return Entry(*row) if row else None
 
-    def mark_inflight(self, entry: Entry) -> None:
-        """Claim a package for sending, so next() does not return it again."""
-        self._set_state(entry, "inflight", attempts_delta=1)
+    def load(self, entry: Entry) -> Package:
+        folder = self.to_folder(entry.mission_id, entry.frame_seq, entry.quality)
+        meta = json.loads((folder / "meta.json").read_text())
+        files = {p.stem: p.read_bytes() for p in folder.glob("*.png")}
+        return Package(
+            seq=entry.frame_seq,
+            quality=Quality(entry.quality),
+            meta=meta,
+            files=files
+        )
+        
+    def _set_state(self, entry: Entry, state: str, attempts_delta: int = 0) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE queue SET state=?, attempts=attempts+? "
+                "WHERE mission_id=? AND frame_seq=? AND quality=?",
+                (state, attempts_delta, entry.mission_id, entry.frame_seq, entry.quality),
+            )
 
     def requeue(self, entry: Entry) -> None:
         """A send failed: put the package back so it is retried."""
         self._set_state(entry, "pending")
+
+    def mark_inflight(self, entry: Entry) -> None:
+        """Claim a package for sending, so next() does not return it again."""
+        self._set_state(entry, "inflight", attempts_delta=1)
 
     def mark_acked(self, entry: Entry) -> None:
         """The ground station acked it: delete the row, then the files.
@@ -116,11 +135,3 @@ class DiskQueue:
             self.to_folder(entry.mission_id, entry.frame_seq, entry.quality),
             ignore_errors=True,
         )
-
-    def _set_state(self, entry: Entry, state: str, attempts_delta: int = 0) -> None:
-        with self._lock, self._db:
-            self._db.execute(
-                "UPDATE queue SET state=?, attempts=attempts+? "
-                "WHERE mission_id=? AND frame_seq=? AND quality=?",
-                (state, attempts_delta, entry.mission_id, entry.frame_seq, entry.quality),
-            )

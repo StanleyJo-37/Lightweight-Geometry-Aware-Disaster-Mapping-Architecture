@@ -65,7 +65,7 @@ async def test_success_logs_attempt_then_ack_for_each_frame(tmp_path, items):
         ("send_attempt", 2), ("ack", 2),
     ]
     ack = events[1]
-    assert ack["quality"] == "high" and ack["kind"] == "quick" and ack["lane"] == "quick"
+    assert ack["quality"] == "high" and ack["kind"] == "quick"
     assert ack["bytes"] == items[0][1]["high"].size
     assert ack["latency_ms"] >= 0
 

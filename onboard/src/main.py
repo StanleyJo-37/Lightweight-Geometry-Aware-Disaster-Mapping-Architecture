@@ -93,10 +93,10 @@ async def sender_stage(
 ) -> None:
     """S1: send each frame's high package once, in order. On failure it is lost."""
     while (item := await inp.get()) is not None:
-        # TODO later setups: disk queue, quick/upgrade lanes, adaptive level, damage-first
+        # TODO later setups: disk queue, quick/upgrade priority, adaptive level, damage-first
         frame, packages = item
         package = packages[Quality.HIGH]
-        kind, lane = "quick", "quick"
+        kind = "quick"
         meta = {
             "mission_id": mission_id,
             **package.meta,
@@ -105,17 +105,16 @@ async def sender_stage(
             # TODO position (telemetry) and the sender block (queue state, links)
         }
         q = package.quality.value
-        log.send_attempt(frame.seq, q, kind, lane, package.size)
+        log.send_attempt(frame.seq, q, kind, package.size)
         started = clock.monotonic()
         try:
             await uplink.send(package, meta)
         except httpx.HTTPError as e:
             ms = (clock.monotonic() - started) * 1000
-            log.send_failed(frame.seq, q, kind, lane, package.size, ms, type(e).__name__)
+            log.send_failed(frame.seq, q, kind, package.size, ms, type(e).__name__)
         else:
             ms = (clock.monotonic() - started) * 1000
-            log.ack(frame.seq, q, kind, lane, package.size, ms)
-
+            log.ack(frame.seq, q, kind, package.size, ms)
 
 async def run(settings: Settings) -> str:
     """Returns how the mission ended: completed, signal or aborted."""
@@ -143,6 +142,8 @@ async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -
     # Second signal: give up draining and cancel this task.
     stop = asyncio.Event()
     mission_task = asyncio.current_task()
+    if not mission_task:
+        return ""
 
     def on_stop() -> None:
         if stop.is_set():
@@ -183,16 +184,19 @@ async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -
 
     reason = "aborted" if aborted else "signal" if stop.is_set() else "completed"
     # An aborted camera stage never reported its count.
-    done = camera_task is not None and camera_task.done() and not camera_task.cancelled()
-    log.mission_end(camera_task.result() if done else None, clock.monotonic() - started, reason)
+
+    if camera_task:
+        done = camera_task.done() and not camera_task.cancelled()
+        log.mission_end(camera_task.result() if done else None, clock.monotonic() - started, reason)
+        
     return reason
 
 
 def main() -> None:
-    settings = Settings()  # created once here, then passed down
+    settings = Settings()
     reason = asyncio.run(run(settings))
     if reason == "aborted":
-        sys.exit(130)  # the usual exit code for "stopped by Ctrl-C"
+        sys.exit(130) 
 
 
 if __name__ == "__main__":

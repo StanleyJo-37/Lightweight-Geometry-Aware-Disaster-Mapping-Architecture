@@ -49,6 +49,7 @@ class SenderConfig(SharedBaseConfig):
     damage_first: bool = True
     multipath_tcp: bool = True
     queue_dir: Path = Path("queue")
+    retry_delay_s: float = 2.0
 
 
 class Settings(BaseSettings):
