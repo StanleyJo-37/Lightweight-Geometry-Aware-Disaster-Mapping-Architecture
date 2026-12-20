@@ -1,6 +1,0 @@
-{"arrived_at": "2026-12-20T08:58:10.521Z", "event": "stored", "frame_seq": 0, "quality": "high", "kind": "quick", "bytes": 1518685, "captured_at": "2026-12-20T08:58:10.385Z", "sent_at": "2026-12-20T08:58:10.500Z"}
-{"arrived_at": "2026-12-20T08:58:10.982Z", "event": "stored", "frame_seq": 1, "quality": "high", "kind": "quick", "bytes": 1519049, "captured_at": "2026-12-20T08:58:10.883Z", "sent_at": "2026-12-20T08:58:10.977Z"}
-{"arrived_at": "2026-12-20T08:58:11.490Z", "event": "stored", "frame_seq": 2, "quality": "high", "kind": "quick", "bytes": 1518809, "captured_at": "2026-12-20T08:58:11.385Z", "sent_at": "2026-12-20T08:58:11.485Z"}
-{"arrived_at": "2026-12-20T08:58:12.028Z", "event": "stored", "frame_seq": 3, "quality": "high", "kind": "quick", "bytes": 1519238, "captured_at": "2026-12-20T08:58:11.884Z", "sent_at": "2026-12-20T08:58:12.024Z"}
-{"arrived_at": "2026-12-20T08:58:12.544Z", "event": "stored", "frame_seq": 4, "quality": "high", "kind": "quick", "bytes": 1519024, "captured_at": "2026-12-20T08:58:12.385Z", "sent_at": "2026-12-20T08:58:12.538Z"}
-{"arrived_at": "2026-12-20T08:58:13.048Z", "event": "stored", "frame_seq": 5, "quality": "high", "kind": "quick", "bytes": 1518544, "captured_at": "2026-12-20T08:58:12.884Z", "sent_at": "2026-12-20T08:58:13.043Z"}
