@@ -3,7 +3,7 @@ name = "onboard"
 version = "0.1.0"
 description = "On-board drone inference and management app for the disaster mapping system"
 readme = "README.md"
-requires-python = "==3.12.3"
+requires-python = "==3.12.16"
 dependencies = [
     "httpx>=0.29.0",
     "mavsdk>=4.5.0",
@@ -28,6 +28,7 @@ dependencies = [
     "lief>=1.0.0",
     "polygraphy>=0.53.6",
     "tensorrt>=11.4.0.106",
+    "cuda-python>=12.9.11",
 ]
 
 [project.scripts]

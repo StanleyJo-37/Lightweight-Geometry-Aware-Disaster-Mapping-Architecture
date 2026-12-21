@@ -1,14 +1,17 @@
 version = 1
 revision = 5
-requires-python = "==3.12.3"
+requires-python = "==3.12.16"
 resolution-markers = [
     "platform_machine == 'ARM64' and sys_platform == 'win32'",
-    "platform_machine == 'aarch64' and sys_platform == 'win32'",
-    "platform_machine != 'ARM64' and platform_machine != 'aarch64' and sys_platform == 'win32'",
-    "platform_machine != 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
-    "platform_machine == 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
+    "platform_machine == 'aarch64' and sys_platform != 'win32'",
     "platform_machine != 's390x' and sys_platform == 'darwin'",
     "platform_machine == 's390x' and sys_platform == 'darwin'",
+    "platform_machine == 'aarch64' and sys_platform == 'win32'",
+    "platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "platform_machine != 'aarch64' and platform_machine != 's390x' and ((platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'))",
+    "platform_machine == 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine != 'AMD64' and platform_machine != 'ARM64' and platform_machine != 'aarch64' and sys_platform == 'win32'",
 ]
 
 [manifest]
@@ -124,8 +127,9 @@ name = "cuda-bindings"
 version = "12.9.11"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "platform_machine != 'ARM64' and platform_machine != 'aarch64' and sys_platform == 'win32'",
-    "platform_machine != 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
+    "platform_machine == 'aarch64' and sys_platform != 'win32'",
+    "platform_machine != 'aarch64' and platform_machine != 's390x' and ((platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'))",
     "platform_machine == 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
 ]
 dependencies = [
@@ -134,7 +138,6 @@ dependencies = [
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e6/07/6ed9adde0d91573e4397a597ca6ebc0cbb5ce7afab7ba857e8e99db87629/cuda_bindings-12.9.11-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:2188d81b9c3a495691503bc527e018419a9c7ed8b822b2c02d2e0721da55348c", size = 5382870, upload-time = "2026-11-20T16:52:28.367Z" },
     { url = "https://files.pythonhosted.org/packages/ad/b1/b7419d88a8de1ea9c0ff112b82ad58171614b19fc8304e81e53e2a34a364/cuda_bindings-12.9.11-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:81c2cca411b119d80c0e820bf4436dadd45c322ee8a01406de82e0d9dc3c9c03", size = 6064421, upload-time = "2026-11-20T16:52:29.93Z" },
-    { url = "https://files.pythonhosted.org/packages/ee/af/85bb9274e16312be6d0a95f8cf06dc5547da81bdb7b45559dff8ac37ee11/cuda_bindings-12.9.11-cp312-cp312-win_amd64.whl", hash = "sha256:e32b5ed4d584cc9a633fc3f7fa5b7ba145d1c757a392548263446e2f2e127a68", size = 6464022, upload-time = "2026-11-20T16:52:31.48Z" },
 ]
 
 [[package]]
@@ -143,6 +146,11 @@ version = "13.5.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "platform_machine == 'ARM64' and sys_platform == 'win32'",
+    "platform_machine != 's390x' and sys_platform == 'darwin'",
+    "platform_machine == 's390x' and sys_platform == 'darwin'",
+    "platform_machine == 'aarch64' and sys_platform == 'win32'",
+    "platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "platform_machine != 'AMD64' and platform_machine != 'ARM64' and platform_machine != 'aarch64' and sys_platform == 'win32'",
 ]
 dependencies = [
     { name = "cuda-pathfinder" },
@@ -166,19 +174,54 @@ wheels = [
 ]
 
 [package.optional-dependencies]
-minimal-sysctk12 = [
-    { name = "cuda-bindings", version = "12.9.11", source = { registry = "https://pypi.org/simple" } },
-]
 minimal-sysctk13 = [
     { name = "cuda-bindings", version = "13.5.1", source = { registry = "https://pypi.org/simple" } },
 ]
 
 [[package]]
 name = "cuda-pathfinder"
-version = "1.10.0"
+version = "1.10.1"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/37/83/ee013fa8db80c6980d0775b3a27f82c29b3fa552da1b1f0a85fc9babaf56/cuda_pathfinder-1.10.0-py3-none-any.whl", hash = "sha256:5eaf5aa3b8c921c4e4434b5e2118409fc3251b0198cd5fa42a6e24bbfac448c3", size = 64423, upload-time = "2026-12-14T21:40:02.774Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/1c/44888af10552b71c3b2cd810de38f11b4832f6625ebe5a18ad5bee77ea08/cuda_pathfinder-1.10.1-py3-none-any.whl", hash = "sha256:54c5ae13b720864004609693c8db3f239e64ff16639a47a183ca85796e94605e", size = 65109, upload-time = "2026-12-18T19:44:06.764Z" },
+]
+
+[[package]]
+name = "cuda-python"
+version = "12.9.11"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
+    "platform_machine == 'aarch64' and sys_platform != 'win32'",
+    "platform_machine != 'aarch64' and platform_machine != 's390x' and ((platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'))",
+    "platform_machine == 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
+]
+dependencies = [
+    { name = "cuda-bindings", version = "12.9.11", source = { registry = "https://pypi.org/simple" } },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/03/aa/9af279151ffd4b1a0c1acb019badd7378d0b7316fe7cd14bd37b07a348d6/cuda_python-12.9.11-py3-none-any.whl", hash = "sha256:9d9386329bb46be4a876d044f628e5da3e7091fa6437c9fde2f37739d1b4c583", size = 7591, upload-time = "2026-11-20T17:17:20.513Z" },
+]
+
+[[package]]
+name = "cuda-python"
+version = "13.5.1"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "platform_machine == 'ARM64' and sys_platform == 'win32'",
+    "platform_machine != 's390x' and sys_platform == 'darwin'",
+    "platform_machine == 's390x' and sys_platform == 'darwin'",
+    "platform_machine == 'aarch64' and sys_platform == 'win32'",
+    "platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "platform_machine != 'AMD64' and platform_machine != 'ARM64' and platform_machine != 'aarch64' and sys_platform == 'win32'",
+]
+dependencies = [
+    { name = "cuda-bindings", version = "13.5.1", source = { registry = "https://pypi.org/simple" } },
+    { name = "cuda-core" },
+    { name = "cuda-pathfinder" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6d/95/ccafaacb611941b32e0d8fbf28fae2ad3802b19f947c9548a13cc313b5a0/cuda_python-13.5.1-py3-none-any.whl", hash = "sha256:daa778797f40ecaf4a311dabbf989bceb3e11a2da656ef99f4e857c4d636d9fa", size = 7595, upload-time = "2026-12-08T01:42:25.13Z" },
 ]
 
 [[package]]
@@ -223,17 +266,14 @@ nvtx = [
 
 [[package]]
 name = "cupy-cuda12x"
-version = "14.3.0"
+version = "14.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cuda-bindings", version = "12.9.11", source = { registry = "https://pypi.org/simple" } },
-    { name = "cuda-core", extra = ["minimal-sysctk12"] },
     { name = "cuda-pathfinder" },
     { name = "numpy" },
-    { name = "nvmath-python" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/65/a8/d50095d5932a3b6ad1ab327d308fadcfa07e0fc07292b08b66c387e1d33b/cupy_cuda12x-14.3.0-cp312-cp312-win_amd64.whl", hash = "sha256:79d51f05a59bb2e9cfb5c344909d328ae5a77cab7fb11fef33738366c536e322", size = 130493097, upload-time = "2026-12-17T13:30:56.553Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/18/ddea819204701024bef7fa748730702245d803847c841b737723b94fd091/cupy_cuda12x-14.2.0-cp312-cp312-win_amd64.whl", hash = "sha256:c9571d3b5f2e65758137e210f7fb3c3b34767f0af6b6ca04035a244b6141ee12", size = 98780018, upload-time = "2026-08-20T02:40:09.465Z" },
 ]
 
 [[package]]
@@ -241,7 +281,7 @@ name = "cupy-cuda13x"
 version = "14.2.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "platform_machine != 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
     { name = "cuda-pathfinder" },
@@ -281,11 +321,11 @@ wheels = [
 
 [[package]]
 name = "filelock"
-version = "4.6.1"
+version = "4.7.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/33/44/5d37914469482422d81588e1fa7b887f4ce7766bff6cae20fa3c954f306e/filelock-4.6.1.tar.gz", hash = "sha256:b72b07931ad7e6033dd8c056d539727a97ada691de0b78cdc4c6cdc917fcc5c0", size = 771746, upload-time = "2026-12-15T00:35:53.187Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fd/31/6a97257d2f6c287adae314ac5cdaf20fd89d700497daacbb16b9fa415b73/filelock-4.7.0.tar.gz", hash = "sha256:e8bd243a446fc6d5b72beaf66ea9c8fe861b9c9282cd22866c41e9899182c076", size = 776112, upload-time = "2026-12-18T23:46:05.467Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/27/2d/cbdad25dc8ade52160e1fae87031eec54e819efe1e8d2ea59e7c48428c22/filelock-4.6.1-py3-none-any.whl", hash = "sha256:0f1ee9110f1af1516e3261b747b6b0e37329f441130399837c305e1d1344a091", size = 250431, upload-time = "2026-12-15T00:35:51.727Z" },
+    { url = "https://files.pythonhosted.org/packages/98/67/9a25620cfe8714d1cbc824dfa137726f51c3f96907d03481d59dc4b9a826/filelock-4.7.0-py3-none-any.whl", hash = "sha256:4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b", size = 250968, upload-time = "2026-12-18T23:46:03.958Z" },
 ]
 
 [[package]]
@@ -494,16 +534,16 @@ wheels = [
 
 [[package]]
 name = "mavsdk"
-version = "4.5.0"
+version = "4.6.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9f/c9/7a9df4efc724cd829cf437ba89d8d4b3d25cf6cbc8dec64d47844aad056a/mavsdk-4.5.0-cp38-abi3-macosx_15_0_arm64.whl", hash = "sha256:08ee12b47dd94183f965e95d465c379247e1f47090c7f40137b23caa47f398a0", size = 5728002, upload-time = "2026-12-11T01:45:23.341Z" },
-    { url = "https://files.pythonhosted.org/packages/87/ee/9b9d44ade557739840eb592474dd0586c3dbe109b5ae270c1b8ab999dad6/mavsdk-4.5.0-cp38-abi3-macosx_15_0_x86_64.whl", hash = "sha256:bc9f892c4e1b6c7c12e0352b34d379a884a83ffaf834e48a96ca85af61d760b9", size = 5502091, upload-time = "2026-12-11T01:45:25.899Z" },
-    { url = "https://files.pythonhosted.org/packages/2c/46/96c79f6a316890a87f6d349ee2126e8a8cf4eaf1079d8340b73830b54ce9/mavsdk-4.5.0-cp38-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:f5ed4ebf1d1e201550b834c17b3e589149852920993e85566c294ae915e4d89d", size = 6594942, upload-time = "2026-12-11T01:45:28.526Z" },
-    { url = "https://files.pythonhosted.org/packages/81/76/e3789e8d61f01949864598f8f9841771d189e2ae34ec78d3c6ba0f6df228/mavsdk-4.5.0-cp38-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:508f47dc7209ef0ea5953c9c2664e3105ae412981143f2810d84172c0556c533", size = 6631860, upload-time = "2026-12-11T01:45:30.634Z" },
-    { url = "https://files.pythonhosted.org/packages/e7/2f/01fc3e8a21b53b8e468e1066a8581f8bc4639f7f0deed2a6c0643fa00b01/mavsdk-4.5.0-cp38-abi3-win32.whl", hash = "sha256:f6b5e8daf2318eee3c5cacf7a723aae3c3e9782e7af2a0521f01a6e48fb346d3", size = 5927335, upload-time = "2026-12-11T01:45:32.645Z" },
-    { url = "https://files.pythonhosted.org/packages/15/b6/659f2e54477fb0d9748af001d6e00492e1a4174e324ce1ff2e5dbf5322b5/mavsdk-4.5.0-cp38-abi3-win_amd64.whl", hash = "sha256:d41db2eb9b92bc09b70dfb92c4e7af25bf28bd7ec7c0c5a0993d1b390b2e1352", size = 6824809, upload-time = "2026-12-11T01:45:34.972Z" },
-    { url = "https://files.pythonhosted.org/packages/f0/2a/3b19c780332ddb6f6740adc4f26a752db387648f541ca7bc5c88be304564/mavsdk-4.5.0-cp38-abi3-win_arm64.whl", hash = "sha256:7f0ce78800660facbd6b5c36f4fb734485862fde022cc95749d6633110dfc5dc", size = 6954526, upload-time = "2026-12-11T01:45:37.101Z" },
+    { url = "https://files.pythonhosted.org/packages/56/8e/01ddf21f72079805d4798de1a906525c9855a9ab9bfcaab4153dad3c160c/mavsdk-4.6.0-cp38-abi3-macosx_15_0_arm64.whl", hash = "sha256:f9110ec2c540471e704325a1a6c5a8a1f32441658d72ed06900873e62dd920ce", size = 5792542, upload-time = "2026-12-18T23:09:46.315Z" },
+    { url = "https://files.pythonhosted.org/packages/52/13/0ce697631f8202593d07c20a3e4e68918b11718acc40473cc8507849a24a/mavsdk-4.6.0-cp38-abi3-macosx_15_0_x86_64.whl", hash = "sha256:1d2199d4eb812cf5a63b7c7b835ec63876864cb0ac8f1a177728987756efe078", size = 5574171, upload-time = "2026-12-18T23:09:48.067Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/5c/07f570988c18f2f96ded32fb564fd15a90cd53e6f918bb3ee956c285af4e/mavsdk-4.6.0-cp38-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:177651a4ccf00e50f25cd11f79847650cf0df1fa5b23d3cbbddd3985ff2f6add", size = 6680187, upload-time = "2026-12-18T23:09:50.055Z" },
+    { url = "https://files.pythonhosted.org/packages/47/96/c42ef6e21e77a941fe184051565de6e4242a9ad91fc4206daaa370223a41/mavsdk-4.6.0-cp38-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:42144df7f751f1042e47b558810f93e348ef9a659cfb66a0936abbd57380d0df", size = 6732600, upload-time = "2026-12-18T23:09:51.615Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/7e/fb69e8a9bbd02017bf6ce34d24048122352b905fcf04a03a6f9fda7209f8/mavsdk-4.6.0-cp38-abi3-win32.whl", hash = "sha256:b43702e64f981712d930cbc3aea68a424334b63a990a096496df4179aba74ace", size = 6007816, upload-time = "2026-12-18T23:09:53.272Z" },
+    { url = "https://files.pythonhosted.org/packages/92/90/457741e0d2df188d5995d53ffc1c9205169c5af146c68e0297c4432a81ec/mavsdk-4.6.0-cp38-abi3-win_amd64.whl", hash = "sha256:b7fed9790ead679060fb46c61a3dc6106bed3f4489f6696f4419c7e8c5753efa", size = 6914735, upload-time = "2026-12-18T23:09:55.348Z" },
+    { url = "https://files.pythonhosted.org/packages/45/aa/b500df3d577b73308463de4b3d0e891e69f871587dc9a826108210e4afc9/mavsdk-4.6.0-cp38-abi3-win_arm64.whl", hash = "sha256:090b95a8428cc2e2ef737719462335fcea33f694c8456ce37effc6ed3da84711", size = 7050172, upload-time = "2026-12-18T23:09:57.691Z" },
 ]
 
 [[package]]
@@ -818,8 +858,7 @@ name = "nvmath-python"
 version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cuda-bindings", version = "12.9.11", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'ARM64'" },
-    { name = "cuda-bindings", version = "13.5.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'ARM64'" },
+    { name = "cuda-bindings", version = "13.5.1", source = { registry = "https://pypi.org/simple" } },
     { name = "cuda-core" },
     { name = "cuda-pathfinder" },
     { name = "numpy" },
@@ -846,6 +885,8 @@ name = "onboard"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cuda-python", version = "12.9.11", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'darwin' and sys_platform != 'win32'" },
+    { name = "cuda-python", version = "13.5.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin' or sys_platform == 'win32'" },
     { name = "httpx" },
     { name = "lief" },
     { name = "mavsdk" },
@@ -854,9 +895,8 @@ dependencies = [
     { name = "onnx", version = "1.21.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
     { name = "onnx", version = "1.23.2", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
     { name = "onnx-graphsurgeon" },
-    { name = "onnxruntime", version = "1.24.4", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'aarch64' or sys_platform != 'win32'" },
-    { name = "onnxruntime", version = "1.26.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'ARM64' and sys_platform == 'win32'" },
-    { name = "onnxruntime", version = "1.32.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'ARM64' and platform_machine != 'aarch64' and sys_platform == 'win32'" },
+    { name = "onnxruntime", version = "1.24.4", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'aarch64' or sys_platform == 'darwin'" },
+    { name = "onnxruntime", version = "1.26.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'aarch64' and sys_platform != 'darwin'" },
     { name = "onnxscript" },
     { name = "onnxslim" },
     { name = "pillow" },
@@ -882,6 +922,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cuda-python", specifier = ">=12.9.11" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "lief", specifier = ">=1.0.0" },
     { name = "mavsdk", specifier = ">=4.5.0" },
@@ -919,10 +960,12 @@ name = "onnx"
 version = "1.21.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "platform_machine != 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
-    "platform_machine == 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
+    "platform_machine == 'aarch64' and sys_platform != 'win32'",
     "platform_machine != 's390x' and sys_platform == 'darwin'",
     "platform_machine == 's390x' and sys_platform == 'darwin'",
+    "platform_machine != 'aarch64' and platform_machine != 's390x' and ((platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'))",
+    "platform_machine == 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
 ]
 dependencies = [
     { name = "ml-dtypes" },
@@ -944,7 +987,8 @@ source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "platform_machine == 'ARM64' and sys_platform == 'win32'",
     "platform_machine == 'aarch64' and sys_platform == 'win32'",
-    "platform_machine != 'ARM64' and platform_machine != 'aarch64' and sys_platform == 'win32'",
+    "platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "platform_machine != 'AMD64' and platform_machine != 'ARM64' and platform_machine != 'aarch64' and sys_platform == 'win32'",
 ]
 dependencies = [
     { name = "ml-dtypes" },
@@ -1012,11 +1056,10 @@ name = "onnxruntime"
 version = "1.24.4"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "platform_machine == 'aarch64' and sys_platform == 'win32'",
-    "platform_machine != 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
-    "platform_machine == 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine == 'aarch64' and sys_platform != 'win32'",
     "platform_machine != 's390x' and sys_platform == 'darwin'",
     "platform_machine == 's390x' and sys_platform == 'darwin'",
+    "platform_machine == 'aarch64' and sys_platform == 'win32'",
 ]
 dependencies = [
     { name = "flatbuffers" },
@@ -1028,7 +1071,6 @@ dependencies = [
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d7/38/31db1b232b4ba960065a90c1506ad7a56995cd8482033184e97fadca17cc/onnxruntime-1.24.4-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:cad1c2b3f455c55678ab2a8caa51fb420c25e6e3cf10f4c23653cdabedc8de78", size = 17341875, upload-time = "2026-03-17T22:05:51.669Z" },
     { url = "https://files.pythonhosted.org/packages/aa/60/c4d1c8043eb42f8a9aa9e931c8c293d289c48ff463267130eca97d13357f/onnxruntime-1.24.4-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:1a5c5a544b22f90859c88617ecb30e161ee3349fcc73878854f43d77f00558b5", size = 15172485, upload-time = "2026-03-17T22:03:32.182Z" },
-    { url = "https://files.pythonhosted.org/packages/6d/ab/5b68110e0460d73fad814d5bd11c7b1ddcce5c37b10177eb264d6a36e331/onnxruntime-1.24.4-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:0d640eb9f3782689b55cfa715094474cd5662f2f137be6a6f847a594b6e9705c", size = 17244912, upload-time = "2026-03-17T22:04:37.251Z" },
     { url = "https://files.pythonhosted.org/packages/8b/f4/6b89e297b93704345f0f3f8c62229bee323ef25682a3f9b4f89a39324950/onnxruntime-1.24.4-cp312-cp312-win_amd64.whl", hash = "sha256:535b29475ca42b593c45fbb2152fbf1cdf3f287315bf650e6a724a0a1d065cdb", size = 12596856, upload-time = "2026-03-17T22:05:41.224Z" },
     { url = "https://files.pythonhosted.org/packages/43/06/8b8ec6e9e6a474fcd5d772453f627ad4549dfe3ab8c0bf70af5afcde551b/onnxruntime-1.24.4-cp312-cp312-win_arm64.whl", hash = "sha256:e6214096e14b7b52e3bee1903dc12dc7ca09cb65e26664668a4620cc5e6f9a90", size = 12270275, upload-time = "2026-03-17T22:05:31.132Z" },
 ]
@@ -1039,6 +1081,11 @@ version = "1.26.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "platform_machine == 'ARM64' and sys_platform == 'win32'",
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
+    "platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "platform_machine != 'aarch64' and platform_machine != 's390x' and ((platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'))",
+    "platform_machine == 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine != 'AMD64' and platform_machine != 'ARM64' and platform_machine != 'aarch64' and sys_platform == 'win32'",
 ]
 dependencies = [
     { name = "flatbuffers" },
@@ -1047,26 +1094,10 @@ dependencies = [
     { name = "protobuf" },
 ]
 wheels = [
+    { url = "https://files.pythonhosted.org/packages/f6/a0/3f9d896a0385a36bd04345d6d0b802821a5782adde562e7e135f6bb71c73/onnxruntime-1.26.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:91f2bb870a4b9224eba0a6728c1fa7a9e552b8e59e1083c51fbbc3d013f2b5c0", size = 16052692, upload-time = "2026-05-08T19:07:13.829Z" },
+    { url = "https://files.pythonhosted.org/packages/7c/43/2a4e04f8dbeffad19bbcced4bcd4289bf478921518437404d6b92bdf213b/onnxruntime-1.26.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9b6dd70599005bd1bf29779f04a91978b92b5e719c11a20068a8f8e535f725b6", size = 18185439, upload-time = "2026-05-08T19:07:36.299Z" },
     { url = "https://files.pythonhosted.org/packages/44/fc/026d0a7162b9c2153dac292baea9e027c42304dc1d9dc6f8ff5b4cfbaedd/onnxruntime-1.26.0-cp312-cp312-win_amd64.whl", hash = "sha256:a26374dc7fbcaae593601086b242120e13f2310558df0991da6dd8b8fac00414", size = 13026427, upload-time = "2026-05-08T19:08:03.503Z" },
     { url = "https://files.pythonhosted.org/packages/3e/27/1dcf88e45e4c69db5f7b106f2dacc3801ba98994e082ca03e1dfdf7bfe57/onnxruntime-1.26.0-cp312-cp312-win_arm64.whl", hash = "sha256:54a8053410fd31fd66469bd754fcfe8a4df9f7eb44756b4b5479bf50c842d948", size = 12796647, upload-time = "2026-05-08T19:07:52.108Z" },
-]
-
-[[package]]
-name = "onnxruntime"
-version = "1.32.0"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine != 'ARM64' and platform_machine != 'aarch64' and sys_platform == 'win32'",
-]
-dependencies = [
-    { name = "flatbuffers" },
-    { name = "numpy" },
-    { name = "packaging" },
-    { name = "protobuf" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a9/3e/27039badc39a1b01628b6b40b1ff1bf4a886e6dfb2f311c483606b7c86f7/onnxruntime-1.32.0-cp312-cp312-win_amd64.whl", hash = "sha256:efe7456952c243a05a53d5b8732953625144642c2f3989094277f6217f0c0c40", size = 16698767, upload-time = "2026-11-13T11:06:22.618Z" },
-    { url = "https://files.pythonhosted.org/packages/5d/e1/2ee4e15cebe7c2868e1d9ef391450db0951e6bbb2f01b2eb926722e19397/onnxruntime-1.32.0-cp312-cp312-win_arm64.whl", hash = "sha256:64d394c69d561af3efd4d4f49dcac8f11d0ce135a20701c16d53b74056cd4cf8", size = 16030610, upload-time = "2026-11-13T11:06:25.786Z" },
 ]
 
 [[package]]
@@ -1083,7 +1114,7 @@ name = "onnxruntime-gpu"
 version = "1.22.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "platform_machine != 'ARM64' and platform_machine != 'aarch64' and sys_platform == 'win32'",
+    "platform_machine == 'AMD64' and sys_platform == 'win32'",
 ]
 dependencies = [
     { name = "coloredlogs" },
@@ -1102,7 +1133,7 @@ name = "onnxruntime-gpu"
 version = "1.30.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "platform_machine != 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
     { name = "flatbuffers" },
@@ -1545,12 +1576,12 @@ wheels = [
 
 [[package]]
 name = "tensorrt"
-version = "11.4.0.106"
+version = "11.5.0.63"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "tensorrt-cu13" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e2/ec/47f25e4ba319ba56d89dfc63488a777545a3001f2918472e58513b1eccd3/tensorrt-11.4.0.106.tar.gz", hash = "sha256:5cba2c13470b578788ca4a344e53dc7a9fdfe7aba78673a8d4849e8af13b54f5", size = 16656, upload-time = "2026-10-08T18:44:22.584Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/43/38/6818ae05688e6136a2849972fa28253aee43d29026c617556f9ce45b87ef/tensorrt-11.5.0.63.tar.gz", hash = "sha256:291965245b3b283eb11eafcf43cab4ca5352d9a734e9cf91d4c17522d799967a", size = 16648, upload-time = "2026-11-17T20:32:48.343Z" }
 
 [[package]]
 name = "tensorrt-cu12"
@@ -1582,24 +1613,24 @@ wheels = [
 
 [[package]]
 name = "tensorrt-cu13"
-version = "11.4.0.106"
+version = "11.5.0.63"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "tensorrt-cu13-bindings" },
     { name = "tensorrt-cu13-libs" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/57/df/a0044af5a9becb484004fcbfb9bf91758ae7bc42dc85a5a91dd30d0c420a/tensorrt_cu13-11.4.0.106.tar.gz", hash = "sha256:ae8489f9e0b9593eaa67ced3422864f5d5d597bbcb2caafb58f8afb293977271", size = 17970, upload-time = "2026-10-08T18:46:38.79Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/22/c8/373256fa3e8722c34785895a7d3bfa750a1922adf4f47107d264281f9831/tensorrt_cu13-11.5.0.63.tar.gz", hash = "sha256:4c76804934c95650235d4d982d82a7778d5eac2b94455ab742c8bada9cfa252d", size = 17978, upload-time = "2026-11-17T20:34:40.794Z" }
 
 [[package]]
 name = "tensorrt-cu13-bindings"
-version = "11.4.0.106"
+version = "11.5.0.63"
 source = { registry = "https://pypi.org/simple" }
 
 [[package]]
 name = "tensorrt-cu13-libs"
-version = "11.4.0.106"
+version = "11.5.0.63"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/3e/a0/328dd4e184ec6e3296a1676a2f7c2d014faf53c32339f3dd4f358ddeb1b1/tensorrt_cu13_libs-11.4.0.106.tar.gz", hash = "sha256:fc29af15a9bb5489567a58a98a56d457de64c16ab3c8ea010ef21447ff29bbea", size = 15508, upload-time = "2026-10-08T18:48:37.773Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/71/14/2e4d8a4b12eba823609b6fcfb5d2f7d4783798aa0b6a39029bb6fa5f22b3/tensorrt_cu13_libs-11.5.0.63.tar.gz", hash = "sha256:6d385462778b233d5a3fdbddd20fba37a0500d1a9aaa6ef06a17e7a40f715dfe", size = 15502, upload-time = "2026-11-17T19:44:07.791Z" }
 
 [[package]]
 name = "torch"
@@ -1716,7 +1747,7 @@ wheels = [
 
 [[package]]
 name = "ultralytics"
-version = "8.4.250"
+version = "8.4.251"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
@@ -1730,21 +1761,21 @@ dependencies = [
     { name = "ultralytics-platform" },
     { name = "ultralytics-thop" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/cf/25/8b08672cc491cff7ca594cd744ce845e9d1acd35efb510732e50f1e113b1/ultralytics-8.4.250.tar.gz", hash = "sha256:caf0ebdee4904ba2e9adada13fb255855da02a94a42faaabc4231000c0d2b884", size = 1379219, upload-time = "2026-12-19T15:48:55.175Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e7/c7/4a32ade7dcab0e1379317616fc47372d33227c263b5a195bef5181a5a092/ultralytics-8.4.251.tar.gz", hash = "sha256:fc34e6787ff0c0ea9af79a11b13dca6f9c50b6581bd73bbb7251ec7b367b516d", size = 1381221, upload-time = "2026-12-20T20:56:20.108Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b0/06/5e1f3a4a72b9a8c2fc3f97dd6acd7f4b2ebf5e6eab09a499235c3d38628d/ultralytics-8.4.250-py3-none-any.whl", hash = "sha256:ad49b91d0cc861a654556a3357ccf2ccbf108b1a49046f00ced7edc39065b6f2", size = 1522082, upload-time = "2026-12-19T15:48:50.318Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/57/6ee5defaaa180c3022a1e8695b397e86fbcef7a4fd878295b1ecd0dff3fc/ultralytics-8.4.251-py3-none-any.whl", hash = "sha256:a769f5f15b5f77923f8c03e21585532c0ead069d89fce4c6e726275dde39106e", size = 1523785, upload-time = "2026-12-20T20:56:16.03Z" },
 ]
 
 [[package]]
 name = "ultralytics-platform"
-version = "0.2.13"
+version = "0.2.14"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/79/40/a910cd1b963251b2a6708157006a970e0677fa7b98d375f60337f74a244c/ultralytics_platform-0.2.13.tar.gz", hash = "sha256:18333968865ddb7866e1330e306457f7bfa0246f3af11e9b6443f69f5dc9b71c", size = 98273, upload-time = "2026-12-19T00:24:11.529Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f8/f5/10536a6c99ae75ee838be740694f3b8ae53c78665f6b1d6f5a396f954c5f/ultralytics_platform-0.2.14.tar.gz", hash = "sha256:6f881823491f103351d9ddd32622f1435f54944a1ec795ee96540e93ebf084d9", size = 98327, upload-time = "2026-12-21T00:27:24.067Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c3/6f/bc695eaec4fd08e0be283c17edb065ad8c109b3f8ffdff9f2e4a3e0e6a2c/ultralytics_platform-0.2.13-py3-none-any.whl", hash = "sha256:162dab32f382b4ca0a813c15a333e6d0e4946c4b6017575af3ee4acc4e797529", size = 109143, upload-time = "2026-12-19T00:24:10.136Z" },
+    { url = "https://files.pythonhosted.org/packages/90/a0/eb80399c2b5ea14e386115fff667d0201d622615a22bbae08535149a3a1b/ultralytics_platform-0.2.14-py3-none-any.whl", hash = "sha256:41c7fe478658cb188f7d272b9b017493454ec165e53f8724bb272ab4758826f6", size = 109156, upload-time = "2026-12-21T00:27:22.46Z" },
 ]
 
 [[package]]
