@@ -1,11 +1,9 @@
 from pathlib import Path
 import os
-import shutil
 
 import torch
 import tensorrt as trt
 from modelopt.onnx.autocast import convert_to_mixed_precision
-from ultralytics import YOLO
 
 from onboard.inference.components.model import TriheadSegmentationModel
 
