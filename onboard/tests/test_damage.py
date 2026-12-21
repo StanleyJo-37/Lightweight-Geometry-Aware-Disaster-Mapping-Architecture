@@ -3,8 +3,8 @@ import json
 import numpy as np
 import pytest
 
-from packager.damage import class_shares, damage_score, shares_to_meta
-from utils.classes import NUM_CLASSES, SemanticClass
+from app.packager.damage import class_shares, damage_score, shares_to_meta
+from app.utils.classes import NUM_CLASSES, SemanticClass
 
 WEIGHTS = {
     SemanticClass.BUILDING_MINOR_DAMAGE: 1.0,

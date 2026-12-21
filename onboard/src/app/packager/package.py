@@ -3,13 +3,13 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-from camera.types import Frame
-from inference.base import InferenceResult
-from packager.damage import class_shares, damage_score, shares_to_meta
-from packager.encode import encode_depth, encode_normals, encode_seg
-from packager.resize import downscale_depth, downscale_seg, upscale_seg
-from utils import clock
-from utils.classes import SemanticClass
+from app.camera.types import Frame
+from app.inference.base import InferenceResult
+from app.packager.damage import class_shares, damage_score, shares_to_meta
+from app.packager.encode import encode_depth, encode_normals, encode_seg
+from app.packager.resize import downscale_depth, downscale_seg, upscale_seg
+from app.utils import clock
+from app.utils.classes import SemanticClass
 
 
 class Quality(StrEnum):

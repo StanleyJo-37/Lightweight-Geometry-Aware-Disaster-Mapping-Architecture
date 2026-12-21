@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 import threading
 
-from packager.package import Package, Quality
-from utils import clock
+from app.packager.package import Package, Quality
+from app.utils import clock
 
 @dataclass(frozen=True)
 class Entry:

@@ -8,14 +8,14 @@ import httpx
 import numpy as np
 import pytest
 
-from camera.types import Frame
-from config import SenderConfig
-from inference.fake import FakeInference
-from packager.package import Quality, build_packages
-from sender.queue import DiskQueue
-from sender.stored import StoredSender
-from sender.uplink import Uplink
-from utils.logging import MissionLogger
+from app.camera.types import Frame
+from app.config import SenderConfig
+from app.inference.fake import FakeInference
+from app.packager.package import Quality, build_packages
+from app.sender.queue import DiskQueue
+from app.sender.stored import StoredSender
+from app.sender.uplink import Uplink
+from app.utils.logging import MissionLogger
 
 
 def make_item(seq: int):

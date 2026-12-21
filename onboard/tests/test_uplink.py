@@ -3,8 +3,8 @@ import json
 import httpx
 import pytest
 
-from packager.package import Package, Quality
-from sender.uplink import Uplink
+from app.packager.package import Package, Quality
+from app.sender.uplink import Uplink
 
 META = {"frame_seq": 3, "quality": "low", "mission_id": "m"}
 PACKAGE = Package(3, Quality.LOW, {}, {"seg": b"PNGDATA"})

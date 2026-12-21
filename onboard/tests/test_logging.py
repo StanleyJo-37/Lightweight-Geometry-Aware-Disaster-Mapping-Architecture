@@ -1,6 +1,6 @@
 import json
 
-from utils.logging import MissionLogger
+from app.utils.logging import MissionLogger
 
 
 def test_console_prints_a_short_line_and_file_keeps_full_record(tmp_path, capsys):

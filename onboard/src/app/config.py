@@ -6,7 +6,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from utils.classes import SemanticClass
+from app.utils.classes import SemanticClass
 
 
 class SharedBaseConfig(BaseModel):
@@ -27,9 +27,10 @@ class CameraConfig(SharedBaseConfig):
     replay_speed: float = Field(1.0, gt=0)
 
 class InferenceConfig(SharedBaseConfig):
-    backend: Literal["fake"] = "fake"  # later: "onnx"
+    backend: Literal["fake", "onnx", "tensorrt"] = "tensorrt"
     seed: int = 0
     onnx_path: Path = Path("models/model.onnx")
+    engine_path: Path = Path("models/model.engine")
 
 class TelemetryConfig(SharedBaseConfig):
     telemetry_val: float = 2.0

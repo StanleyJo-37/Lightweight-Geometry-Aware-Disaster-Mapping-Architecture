@@ -2,10 +2,10 @@ from asyncio.queues import Queue
 
 import httpx
 
-from packager.package import Quality
-from sender.base import Sender
-from sender.meta import build_meta
-from utils import clock
+from app.packager.package import Quality
+from app.sender.base import Sender
+from app.sender.meta import build_meta
+from app.utils import clock
 
 
 class DirectSender(Sender):

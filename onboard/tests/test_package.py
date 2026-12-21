@@ -5,11 +5,11 @@ from datetime import UTC, datetime
 import numpy as np
 from PIL import Image
 
-from camera.types import Frame
-from inference.base import MODEL_SIZE
-from inference.fake import FakeInference
-from packager.package import Quality, build_packages
-from utils.classes import SemanticClass
+from app.camera.types import Frame
+from app.inference.base import MODEL_SIZE
+from app.inference.fake import FakeInference
+from app.packager.package import Quality, build_packages
+from app.utils.classes import SemanticClass
 
 WEIGHTS = {SemanticClass.BUILDING_MAJOR_DAMAGE: 2.0}
 

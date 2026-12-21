@@ -4,10 +4,10 @@ from datetime import datetime, timezone
 import numpy as np
 import pytest
 
-from camera.types import Frame
-from inference.fake import FakeInference
-from packager.package import Quality, build_packages
-from sender.queue import DiskQueue
+from app.camera.types import Frame
+from app.inference.fake import FakeInference
+from app.packager.package import Quality, build_packages
+from app.sender.queue import DiskQueue
 
 
 def make_package(seq: int):

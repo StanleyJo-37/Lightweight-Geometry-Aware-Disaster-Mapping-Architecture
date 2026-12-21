@@ -1,9 +1,9 @@
-from config import SenderConfig
-from main import build_sender
-from sender.direct import DirectSender
-from sender.stored import StoredSender
-from sender.uplink import Uplink
-from utils.logging import MissionLogger
+from app.config import SenderConfig
+from app.main import build_sender
+from app.sender.direct import DirectSender
+from app.sender.stored import StoredSender
+from app.sender.uplink import Uplink
+from app.utils.logging import MissionLogger
 
 
 async def make(tmp_path, **cfg):

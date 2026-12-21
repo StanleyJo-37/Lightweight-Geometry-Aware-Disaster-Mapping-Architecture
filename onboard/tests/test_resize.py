@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from packager.resize import (
+from app.packager.resize import (
     downscale_depth,
     downscale_normals,
     downscale_seg,

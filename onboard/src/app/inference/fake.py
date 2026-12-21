@@ -2,7 +2,7 @@ import zlib
 
 import numpy as np
 
-from inference.base import MODEL_SIZE, NUM_CLASSES, Inference, InferenceResult
+from app.inference.base import MODEL_SIZE, NUM_CLASSES, Inference, InferenceResult
 
 SEG_SIZE = 80  # the real segmentation head returns 80 x 80
 GRID = 16  # the fake segmentation is a GRID x GRID mosaic of class ids

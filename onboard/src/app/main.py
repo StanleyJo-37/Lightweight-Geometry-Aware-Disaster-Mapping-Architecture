@@ -12,19 +12,19 @@ from asyncio import Queue
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from camera.base import Camera
-from camera.replay import ReplayCamera
-from config import CameraConfig, InferenceConfig, SenderConfig, Settings, config_hash
-from inference.base import Inference
-from inference.fake import FakeInference
-from packager.package import build_packages
-from sender.uplink import Uplink
-from sender.base import Sender
-from sender.direct import DirectSender
-from sender.stored import StoredSender
-from utils import clock
-from utils.classes import SemanticClass
-from utils.logging import MissionLogger
+from app.camera.base import Camera
+from app.camera.replay import ReplayCamera
+from app.config import CameraConfig, InferenceConfig, SenderConfig, Settings, config_hash
+from app.inference.base import Inference
+from app.inference.fake import FakeInference
+from app.packager.package import build_packages
+from app.sender.base import Sender
+from app.sender.direct import DirectSender
+from app.sender.stored import StoredSender
+from app.sender.uplink import Uplink
+from app.utils import clock
+from app.utils.classes import SemanticClass
+from app.utils.logging import MissionLogger
 
 
 def build_camera(cfg: CameraConfig) -> Camera:

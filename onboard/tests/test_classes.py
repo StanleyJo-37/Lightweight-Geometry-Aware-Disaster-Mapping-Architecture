@@ -1,4 +1,4 @@
-from utils.classes import CLASS_IDS, NUM_CLASSES, SemanticClass, class_id
+from app.utils.classes import CLASS_IDS, NUM_CLASSES, SemanticClass, class_id
 
 
 def test_ids_follow_the_dataset_order():

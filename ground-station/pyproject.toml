@@ -1,5 +1,5 @@
 [project]
-name = "app"
+name = "ground_station_app"
 version = "0.1.0"
 description = "Ground station API for the disaster mapping system"
 readme = "README.md"
@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [project.scripts]
-app = "app:main"
+app = "ground_station_app:main"
 
 [build-system]
 requires = ["uv_build>=0.13.12,<0.14.0"]

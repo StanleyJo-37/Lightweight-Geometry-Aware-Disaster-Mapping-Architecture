@@ -1,5 +1,5 @@
-from packager.package import Package
-from utils import clock
+from app.packager.package import Package
+from app.utils import clock
 
 
 def build_meta(package: Package, mission_id: str, kind: str) -> dict:

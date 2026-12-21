@@ -1,6 +1,6 @@
 import numpy as np
 
-from utils.classes import NUM_CLASSES, SemanticClass, class_id
+from app.utils.classes import NUM_CLASSES, SemanticClass, class_id
 
 
 def class_shares(seg: np.ndarray) -> np.ndarray:

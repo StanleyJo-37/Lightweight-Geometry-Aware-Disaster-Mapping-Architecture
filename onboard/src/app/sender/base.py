@@ -1,9 +1,9 @@
 from abc import ABC, abstractmethod
 from asyncio.queues import Queue
 
-from sender.uplink import Uplink
-from config import SenderConfig
-from utils.logging import MissionLogger
+from app.sender.uplink import Uplink
+from app.config import SenderConfig
+from app.utils.logging import MissionLogger
 
 
 class Sender(ABC):

@@ -1,6 +1,9 @@
-# Output of each mission (logs)
-missions/
+# Output of each mission (logs). The folder is kept via .gitkeep, its contents are ignored.
+missions/*
+!missions/.gitkeep
 # Recorded camera frames (regenerate the dummy one with scripts/make_dummy_recording.py)
-recordings/
+recordings/*
+!recordings/.gitkeep
 # Queue SQL Lite database
-queue/
+queue/*
+!queue/.gitkeep

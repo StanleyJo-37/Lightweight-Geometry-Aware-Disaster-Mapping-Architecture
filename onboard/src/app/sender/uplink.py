@@ -9,7 +9,7 @@ import json
 
 import httpx
 
-from packager.package import Package
+from app.packager.package import Package
 
 
 class Uplink:

@@ -2,12 +2,13 @@ import asyncio
 import json
 from pathlib import Path
 
+import torch
 import numpy as np
 from PIL import Image
 
-from camera.base import Camera
-from camera.types import Frame
-from utils import clock
+from app.camera.base import Camera
+from app.camera.types import Frame
+from app.utils import clock
 
 
 class ReplayCamera(Camera):
@@ -31,4 +32,5 @@ class ReplayCamera(Camera):
             if wait > 0:
                 await asyncio.sleep(wait)
             image = np.asarray(Image.open(self._dir / e["file"]).convert("RGB"))
+            image = torch.from_numpy(image)
             yield Frame(seq=e["seq"], captured_at=clock.now(), image=image)

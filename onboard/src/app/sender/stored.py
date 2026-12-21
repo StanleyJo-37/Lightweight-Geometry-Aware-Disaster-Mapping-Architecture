@@ -3,14 +3,14 @@ from asyncio.queues import Queue
 
 import httpx
 
-from config import SenderConfig
-from packager.package import Quality
-from sender.base import Sender
-from sender.meta import build_meta
-from sender.queue import DiskQueue
-from sender.uplink import Uplink
-from utils.logging import MissionLogger
-from utils import clock
+from app.config import SenderConfig
+from app.packager.package import Quality
+from app.sender.base import Sender
+from app.sender.meta import build_meta
+from app.sender.queue import DiskQueue
+from app.sender.uplink import Uplink
+from app.utils.logging import MissionLogger
+from app.utils import clock
 
 
 class StoredSender(Sender):

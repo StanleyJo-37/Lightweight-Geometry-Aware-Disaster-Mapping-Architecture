@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from packager.encode import encode_depth, encode_normals, encode_seg
+from app.packager.encode import encode_depth, encode_normals, encode_seg
 
 
 def decode(data: bytes) -> Image.Image:
