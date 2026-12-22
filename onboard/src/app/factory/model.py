@@ -1,4 +1,7 @@
 import logging
+import time
+import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Literal, Self
 
@@ -6,7 +9,12 @@ import tensorrt as trt
 import torch
 from cuda.bindings import runtime as cudart
 
-from app.dtos.prediction import DPrediction
+from app.dtos.prediction import (
+    DPrediction,
+    DPredictionBatch,
+    DPredictionBatchMeta,
+    DPredictionMeta,
+)
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -44,6 +52,7 @@ class SegmentationModel:
         self.input_dtype = input_dtype
         self.input_shape = input_shape
         self.batch_size = batch_size
+        self.version = "1.0.0"
 
         self.trt_logger = trt.Logger(trt.Logger.WARNING)
 
@@ -104,16 +113,26 @@ class SegmentationModel:
 
         self.d_input.copy_(X)
 
+        now = datetime.now()
+
+        start = time.perf_counter()
         self.trt_context.execute_async_v3(self.stream_ptr)
         self.cuda_stream.synchronize()
+        end = time.perf_counter()
 
         return DPrediction(
             segmentation=self.d_output_seg.clone(),
             depth=self.d_output_dpt.clone(),
             surface_normal=self.d_output_nrm.clone(),
+            meta=DPredictionMeta(
+                id=uuid.uuid4(),
+                timestamp=now,
+                inference_ms=end - start,
+                version=self.version,
+            ),
         )
 
-    def predict(self, X: torch.Tensor) -> list[DPrediction]:
+    def predict(self, X: torch.Tensor) -> DPredictionBatch:
         if not self.warmed_up and not self.warming_up:
             self.warmup()
 
@@ -122,8 +141,21 @@ class SegmentationModel:
 
         X = X.contiguous()
 
+        now = datetime.now()
+
+        start = time.perf_counter()
         outs = [self._predict_once(x) for x in X]
-        return outs
+        end = time.perf_counter()
+
+        return DPredictionBatch(
+            predictions=outs,
+            meta=DPredictionBatchMeta(
+                batch_id=uuid.uuid4(),
+                timestamp=now,
+                inference_ms=end - start,
+                version=self.version,
+            ),
+        )
 
     def warmup(self):
         if self.warmed_up:
