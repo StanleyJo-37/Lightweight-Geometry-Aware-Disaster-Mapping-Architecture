@@ -46,8 +46,11 @@ def test_each_quality_is_its_own_package(make_client, tmp_path):
     client = make_client()
     for q in ("low", "high"):
         assert post(client, quality=q).status_code == 200
-    assert (tmp_path / "m1" / "5_low" / "seg.png").exists()
+    # Low then high: only the high version is stored, with all three PNGs.
+    assert not (tmp_path / "m1" / "5_low").exists()
     assert (tmp_path / "m1" / "5_high" / "normals.png").exists()
+    events = [json.loads(l)["event"] for l in (tmp_path / "m1" / "arrivals.jsonl").read_text().splitlines()]
+    assert events == ["stored", "upgraded"]
 
 
 @pytest.mark.parametrize("bad", [
@@ -60,6 +63,21 @@ def test_bad_meta_rejected(make_client, bad):
     r = client.post("/uplink", data={"meta": json.dumps(meta)},
                     files={"seg": ("seg.png", b"x", "image/png")})
     assert r.status_code == 422
+
+
+def test_high_then_low_keeps_high_and_acks_low(make_client, tmp_path):
+    client = make_client()
+    r1 = post(client, quality="high")
+    assert r1.status_code == 200
+    assert r1.json()["quality"] == "high"
+    r2 = post(client, quality="low")
+    assert r2.status_code == 200
+    assert r2.json()["quality"] == "low"  # the quality just received
+    # High version unchanged: still all three PNGs.
+    assert (tmp_path / "m1" / "5_high" / "normals.png").exists()
+    assert not (tmp_path / "m1" / "5_low").exists()
+    events = [json.loads(l)["event"] for l in (tmp_path / "m1" / "arrivals.jsonl").read_text().splitlines()]
+    assert events == ["stored", "ignored"]
 
 
 def test_wrong_files_for_quality_rejected(make_client, tmp_path):

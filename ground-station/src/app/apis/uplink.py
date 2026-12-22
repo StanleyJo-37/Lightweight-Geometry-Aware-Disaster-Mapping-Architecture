@@ -22,6 +22,7 @@ from ..settings import Settings, get_settings
 api_router = APIRouter()
 
 Quality = Literal["high", "medium", "low"]
+QUALITY_ORDER = {"low": 1, "medium": 2, "high": 3}
 # Which PNGs each quality level must carry.
 REQUIRED_FILES: dict[str, set[str]] = {
     "high": {"seg", "depth", "normals"},
@@ -30,6 +31,7 @@ REQUIRED_FILES: dict[str, set[str]] = {
 }
 SAFE_ID = re.compile(r"^[A-Za-z0-9._-]+$")  # mission_id becomes a folder name
 _request_counter = count(1)
+_frame_locks: dict[int, asyncio.Lock] = {}
 
 
 class Meta(BaseModel):
@@ -43,6 +45,16 @@ class Meta(BaseModel):
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _frame_lock(seq: int) -> asyncio.Lock:
+    # One lock per frame so requests for the same frame are handled one at a
+    # time (spec §3). Different frames proceed concurrently.
+    lock = _frame_locks.get(seq)
+    if lock is None:
+        lock = asyncio.Lock()
+        _frame_locks[seq] = lock
+    return lock
 
 
 @api_router.post("/uplink")
@@ -73,31 +85,58 @@ async def uplink(
             422, f"{m.quality} needs exactly {sorted(REQUIRED_FILES[m.quality])}, got {sorted(present)}"
         )
 
-    mission_dir = settings.data_dir / m.mission_id
-    final = mission_dir / f"{m.frame_seq}_{m.quality}"
-    event = "duplicate"
-    size = 0
-    if not final.exists():
-        # Write to a temp folder, then rename, so a crash never leaves a
-        # half-written package that would later be mistaken for a stored one.
-        tmp = mission_dir / f".tmp_{m.frame_seq}_{m.quality}"
-        shutil.rmtree(tmp, ignore_errors=True)
-        tmp.mkdir(parents=True)
-        for name, f in uploads.items():
-            if f is not None:
-                data = await f.read()
-                size += len(data)
-                (tmp / f"{name}.png").write_bytes(data)
-        (tmp / "meta.json").write_text(json.dumps(json.loads(meta), indent=2))
-        tmp.rename(final)
-        event = "stored"
+    async with _frame_lock(m.frame_seq):
+        mission_dir = settings.data_dir / m.mission_id
 
-    # Arrival log, to cross-check against the drone's logs.
-    with (mission_dir / "arrivals.jsonl").open("a") as log:
-        log.write(json.dumps({
-            "arrived_at": arrived_at, "event": event, "frame_seq": m.frame_seq,
-            "quality": m.quality, "kind": m.kind, "bytes": size,
-            "captured_at": m.captured_at, "sent_at": m.sent_at,
-        }) + "\n")
+        # Check if a version of this frame is already stored.
+        # Frame folders are named <frame_seq>_<quality>, so a frame's versions can
+        # have different suffixes: 5_low, 5_medium, 5_high.
+        existing_dirs = sorted(mission_dir.glob(f"{m.frame_seq}_*"), key=lambda p: p.name)
+        existing_quality = (
+            existing_dirs[-1].name.split("_")[-1] if existing_dirs else None
+        )
+
+        event = "duplicate"
+        size = 0
+        # Determine if we should store this package.
+        should_store = False
+        if existing_quality is None:
+            should_store = True
+            event = "stored"
+        elif QUALITY_ORDER[m.quality] > QUALITY_ORDER[existing_quality]:
+            should_store = True
+            event = "upgraded"
+        elif QUALITY_ORDER[m.quality] < QUALITY_ORDER[existing_quality]:
+            # A worse package never replaces a better one, so keep the stored version.
+            event = "ignored"
+
+        if should_store:
+            # Write to a temp folder, then rename, so a crash never leaves a
+            # half-written package that would later be mistaken for a stored one.
+            final = mission_dir / f"{m.frame_seq}_{m.quality}"
+            tmp = mission_dir / f".tmp_{m.frame_seq}_{m.quality}"
+            shutil.rmtree(tmp, ignore_errors=True)
+            tmp.mkdir(parents=True)
+            for name, f in uploads.items():
+                if f is not None:
+                    data = await f.read()
+                    size += len(data)
+                    (tmp / f"{name}.png").write_bytes(data)
+            (tmp / "meta.json").write_text(json.dumps(json.loads(meta), indent=2))
+
+            if event == "upgraded":
+                # Replace all files of the stored version of the frame.
+                for old in existing_dirs:
+                    shutil.rmtree(old)
+
+            tmp.rename(final)
+
+        # Arrival log, to cross-check against the drone's logs.
+        with (mission_dir / "arrivals.jsonl").open("a") as log:
+            log.write(json.dumps({
+                "arrived_at": arrived_at, "event": event, "frame_seq": m.frame_seq,
+                "quality": m.quality, "kind": m.kind, "bytes": size,
+                "captured_at": m.captured_at, "sent_at": m.sent_at,
+            }) + "\n")
 
     return {"ok": True, "mission_id": m.mission_id, "frame_seq": m.frame_seq, "quality": m.quality}

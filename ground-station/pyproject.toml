@@ -1,5 +1,5 @@
 [project]
-name = "ground_station_app"
+name = "ground-station"
 version = "0.1.0"
 description = "Ground station API for the disaster mapping system"
 readme = "README.md"
@@ -11,11 +11,14 @@ dependencies = [
 ]
 
 [project.scripts]
-app = "ground_station_app:main"
+app = "app.main:app"
 
 [build-system]
-requires = ["uv_build>=0.13.12,<0.14.0"]
-build-backend = "uv_build"
+requires = ["setuptools>=61.0.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [dependency-groups]
 dev = ["pytest>=8", "httpx>=0.28"]
