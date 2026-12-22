@@ -14,6 +14,24 @@ logs land in `simulation/data/` (ignored by git). The sim and the drone app
 must share a `GZ_PARTITION` (default `drone`, set with `GZ_PARTITION=...`),
 or the app sees no camera topics. Check with `gz topic -l` inside the sim.
 
+## Metrics
+
+```bash
+python3 metrics.py runs/S3-F2-seed1 [runs/...] --csv summary.csv
+```
+
+A run folder holds `mission.jsonl` (the drone's log), `arrivals.jsonl` (the
+ground station's, from `<data_dir>/<mission_id>/`) and, for F4, `netem.events`.
+It prints the paper's metrics as JSON (coverage over time, data lost, time to
+first report, damage report delay median and p95, recovery time, quality mix),
+and `--csv` adds one row per run. The definitions are at the top of
+`metrics.py`. Standard library only; tests: `pytest simulation/tests`.
+
+Label each run so its logs identify it. Set `DRONE_RUN__SETUP` (S1 to S5),
+`DRONE_RUN__FAULT` (F1 to F4) and `DRONE_RUN__SEED`. They are written to the
+drone log and name the mission `S3-F2-seed1-<start time>`. A setup that
+disagrees with the `DRONE_SENDER__*` switches is refused at startup.
+
 ## netem: network faults
 
 One fault per run, applied with `tc netem` to the drone's Wi-Fi interface. In
