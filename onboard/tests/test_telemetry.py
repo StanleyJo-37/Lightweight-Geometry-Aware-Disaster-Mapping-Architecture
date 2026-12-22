@@ -1,5 +1,6 @@
 import asyncio
 import json
+from contextlib import suppress
 from asyncio import Queue
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -101,41 +102,97 @@ def test_replay_reads_the_dummy_recording():
 
 # --- mavsdk ------------------------------------------------------------------
 
-class FakeDrone:
-    """Stands in for mavsdk.System: streams a couple of samples, then waits."""
+class FakeMavsdk:
+    """Stands in for mavsdk.asyncio.Mavsdk."""
 
-    def __init__(self):
+    def __init__(self, autopilot=True):
         self.connected_to = None
-        self.core = SimpleNamespace(connection_state=self._connection_state)
-        self.telemetry = SimpleNamespace(heading=self._heading, position=self._position)
+        self.closed = False
+        self._autopilot = autopilot
 
-    async def connect(self, system_address):
-        self.connected_to = system_address
+    async def __aenter__(self):
+        return self
 
-    async def _connection_state(self):
-        yield SimpleNamespace(is_connected=False)
-        yield SimpleNamespace(is_connected=True)
+    async def __aexit__(self, *exc):
+        self.closed = True
 
-    async def _heading(self):
-        yield SimpleNamespace(heading_deg=45.0)
+    async def add_any_connection(self, url):
+        self.connected_to = url
+
+    async def first_autopilot(self, timeout_s):
+        return object() if self._autopilot else None
+
+
+class FakeTelemetry:
+    """Stands in for TelemetryAsync: a couple of samples, then waits."""
+
+    def __init__(self, system, positions, headings):
+        self._positions, self._headings = positions, headings
+
+    async def subscribe_heading(self):
+        for deg in self._headings:
+            yield SimpleNamespace(heading_deg=deg)
         await asyncio.Event().wait()
 
-    async def _position(self):
+    async def subscribe_position(self):
         await asyncio.sleep(0.01)  # the heading arrives first
-        yield SimpleNamespace(latitude_deg=-6.2, longitude_deg=106.8, relative_altitude_m=59.5)
+        for lat, lon, rel, abs_ in self._positions:
+            yield SimpleNamespace(
+                latitude_deg=lat, longitude_deg=lon,
+                relative_altitude_m=rel, absolute_altitude_m=abs_,
+            )
         await asyncio.Event().wait()
+
+
+NAN = float("nan")
+
+
+async def run_for(telemetry, seconds=0.1):
+    task = asyncio.create_task(telemetry.run())
+    await asyncio.sleep(seconds)
+    task.cancel()
+    with suppress(asyncio.CancelledError):
+        await task  # let it clean up
+
+
+def mavsdk_telemetry(positions, headings=(45.0,), mavsdk=None, **kw):
+    mavsdk = mavsdk or FakeMavsdk()
+    return mavsdk, MavsdkTelemetry(
+        "udp://:14540",
+        mavsdk_factory=lambda: mavsdk,
+        telemetry_factory=lambda system: FakeTelemetry(system, positions, headings),
+        **kw,
+    )
 
 
 async def test_mavsdk_connects_and_tags_frames_with_the_latest_position():
-    drone = FakeDrone()
-    telemetry = MavsdkTelemetry("udpin://0.0.0.0:14540", system_factory=lambda: drone)
+    mavsdk, telemetry = mavsdk_telemetry([(-6.2, 106.8, 59.5, 80.0)])
     assert telemetry.position_for(frame()) is None  # nothing received yet
-    task = asyncio.create_task(telemetry.run())
-    await asyncio.sleep(0.1)
-    task.cancel()
-    assert drone.connected_to == "udpin://0.0.0.0:14540"
+    await run_for(telemetry)
+    assert mavsdk.connected_to == "udp://:14540"
+    assert mavsdk.closed  # the connection is released when the task is cancelled
     p = telemetry.position_for(Frame(0, datetime.now(timezone.utc), torch.zeros(1)))
     assert p == Position(-6.2, 106.8, 59.5, 45.0)
+
+
+async def test_mavsdk_skips_samples_without_a_fix_and_falls_back_to_absolute_altitude():
+    _, telemetry = mavsdk_telemetry([(NAN, NAN, NAN, NAN), (1.0, 2.0, NAN, 80.0)])
+    await run_for(telemetry)
+    p = telemetry.position_for(Frame(0, datetime.now(timezone.utc), torch.zeros(1)))
+    assert p == Position(1.0, 2.0, 80.0, 45.0)
+
+
+async def test_mavsdk_heading_nan_means_unknown():
+    _, telemetry = mavsdk_telemetry([(1.0, 2.0, 60.0, 80.0)], headings=(NAN,))
+    await run_for(telemetry)
+    p = telemetry.position_for(Frame(0, datetime.now(timezone.utc), torch.zeros(1)))
+    assert p.heading_deg is None
+
+
+async def test_mavsdk_without_an_autopilot_raises_a_clear_error():
+    _, telemetry = mavsdk_telemetry([], mavsdk=FakeMavsdk(autopilot=False))
+    with pytest.raises(ConnectionError, match="no autopilot found at udp://:14540"):
+        await telemetry.run()
 
 
 async def test_a_failing_source_is_logged_and_does_not_raise(tmp_path):

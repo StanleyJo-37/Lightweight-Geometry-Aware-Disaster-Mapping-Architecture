@@ -39,7 +39,7 @@ class InferenceConfig(SharedBaseConfig):
 class TelemetryConfig(SharedBaseConfig):
     # replay: the positions saved with the camera's recording. mavsdk: PX4 over MAVLink.
     backend: Literal["none", "replay", "mavsdk"] = "replay"
-    address: str = "udpin://0.0.0.0:14540"  # PX4 SITL's usual MAVLink port
+    address: str = "udp://:14540"  # MAVSDK connection URL; PX4 SITL's usual MAVLink port
     keep_s: float = Field(default=30.0, gt=0)  # how much position history to keep
     max_age_s: float = Field(default=2.0, gt=0)  # a position further from the capture time is not used
 
