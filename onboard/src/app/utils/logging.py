@@ -68,8 +68,15 @@ class MissionLogger:
     def frame_captured(self, seq: int, captured_at: datetime) -> None:
         self._write("frame_captured", seq=seq, captured_at=clock.to_iso(captured_at))
 
-    def mission_start(self, config_hash: str, config: dict) -> None:
-        self._write("mission_start", config_hash=config_hash, config=config)
+    def mission_start(
+        self, config_hash: str, config: dict, mission_id: str | None = None, run: dict | None = None
+    ) -> None:
+        """`mission_id` is the folder name on the ground station; `run` is the
+        experiment cell (setup, fault, seed). Both let the logs of the 60 runs
+        be told apart without parsing the config."""
+        self._write(
+            "mission_start", config_hash=config_hash, mission_id=mission_id, run=run, config=config
+        )
 
     def mission_end(
         self, frames_captured: int | None, duration_s: float, reason: str = "completed"

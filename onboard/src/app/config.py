@@ -3,7 +3,7 @@ import hashlib
 import json
 from typing import Literal
 from pathlib import Path
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.utils.classes import SemanticClass
@@ -78,6 +78,33 @@ class MultipathTCPConfig(SharedBaseConfig):
     
 # Resilient Mechanisms -- End
 
+# The mechanisms each setup turns on (spec section 9): cumulative from S1 to S5.
+SETUPS: dict[str, dict[str, bool]] = {
+    "S1": {"store_and_forward": False, "adaptive_quality": False, "damage_first": False, "multipath_tcp": False},
+    "S2": {"store_and_forward": True, "adaptive_quality": False, "damage_first": False, "multipath_tcp": False},
+    "S3": {"store_and_forward": True, "adaptive_quality": True, "damage_first": False, "multipath_tcp": False},
+    "S4": {"store_and_forward": True, "adaptive_quality": True, "damage_first": True, "multipath_tcp": False},
+    "S5": {"store_and_forward": True, "adaptive_quality": True, "damage_first": True, "multipath_tcp": True},
+}
+
+
+class RunConfig(SharedBaseConfig):
+    """Which cell of the experiment matrix this run is (5 setups x 4 faults x
+    3 seeds). A label for the logs: the mechanisms themselves come from the
+    sender settings, and a setup that disagrees with them is refused."""
+
+    setup: Literal["S1", "S2", "S3", "S4", "S5"] | None = None
+    fault: Literal["F1", "F2", "F3", "F4"] | None = None
+    seed: int | None = None  # the netem seed (F3 jitter)
+
+    @property
+    def name(self) -> str | None:
+        """S3-F2-seed1, or None until all three are set."""
+        if self.setup and self.fault and self.seed is not None:
+            return f"{self.setup}-{self.fault}-seed{self.seed}"
+        return None
+
+
 class SenderConfig(SharedBaseConfig):
     store_and_forward: StoreAndForwardConfig = StoreAndForwardConfig()
     adaptive_quality: AdaptiveQualityConfig = AdaptiveQualityConfig()
@@ -104,6 +131,20 @@ class Settings(BaseSettings):
     telemetry: TelemetryConfig = TelemetryConfig()
     packager: PackagerConfig = PackagerConfig()
     sender: SenderConfig = SenderConfig()
+    run: RunConfig = RunConfig()
+
+    @model_validator(mode="after")
+    def _setup_matches_mechanisms(self):
+        if self.run.setup is None:
+            return self
+        actual = {k: getattr(self.sender, k).enabled for k in SETUPS["S1"]}
+        wrong = {k: v for k, v in SETUPS[self.run.setup].items() if actual[k] != v}
+        if wrong:
+            raise ValueError(
+                f"run.setup {self.run.setup} needs "
+                + ", ".join(f"sender.{k}.enabled={v}" for k, v in wrong.items())
+            )
+        return self
 
 
 def config_hash(settings: Settings) -> str:

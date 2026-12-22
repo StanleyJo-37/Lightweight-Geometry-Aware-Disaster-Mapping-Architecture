@@ -154,7 +154,12 @@ async def run(settings: Settings) -> str:
         Path(settings.log.dir) / name / "mission.jsonl", console=settings.log.console
     ).open()
     try:
-        return await run_mission(settings, log, settings.mission_id or name)
+        # A labelled run is named by its cell (S3-F2-seed1) plus the start time:
+        # the time keeps a rerun from landing on the first run's frames, which
+        # the ground station would treat as duplicates.
+        run_name = settings.run.name
+        default_id = f"{run_name}-{name}" if run_name else name
+        return await run_mission(settings, log, settings.mission_id or default_id)
     finally:
         log.close()
 
@@ -162,7 +167,12 @@ async def run(settings: Settings) -> str:
 async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -> str:
     """Runs one mission. Returns "completed", "signal" (stopped by the first
     SIGINT/SIGTERM, pipeline drained) or "aborted" (second signal, cut short)."""
-    log.mission_start(config_hash(settings), settings.model_dump(mode="json"))
+    log.mission_start(
+        config_hash(settings),
+        settings.model_dump(mode="json"),
+        mission_id=mission_id,
+        run=settings.run.model_dump(mode="json"),
+    )
     started = clock.monotonic()
     camera = build_camera(settings.camera)
     telemetry = build_telemetry(settings.telemetry, settings.camera)

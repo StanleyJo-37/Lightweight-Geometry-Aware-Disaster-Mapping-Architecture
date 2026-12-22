@@ -56,6 +56,11 @@ services:
       # - DRONE_CAMERA__GAZEBO_TOPIC=/world/baylands/model/x500_mono_cam_down_0/link/camera_link/sensor/camera/image
       - DRONE_TELEMETRY__BACKEND=mavsdk
       - DRONE_UPLINK__URL=http://localhost:9000/uplink
+      # Label the run (written to the log, names the mission), with the matching sender switches:
+      # - DRONE_RUN__SETUP=S2
+      # - DRONE_RUN__FAULT=F1
+      # - DRONE_RUN__SEED=1
+      # - DRONE_SENDER__STORE_AND_FORWARD__ENABLED=true
     volumes:
       - ./data/missions:/app/missions
       - ./data/queue:/app/queue

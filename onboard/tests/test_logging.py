@@ -22,3 +22,17 @@ def test_console_is_off_by_default(tmp_path, capsys):
     log.inference_done(0, 1.0)
     log.close()
     assert capsys.readouterr().err == ""
+
+
+def test_mission_start_records_mission_id_and_run(tmp_path):
+    import json
+
+    from app.utils.logging import MissionLogger
+
+    path = tmp_path / "m.jsonl"
+    log = MissionLogger(path).open()
+    log.mission_start("abc", {}, mission_id="S3-F2-seed1-x", run={"setup": "S3", "fault": "F2", "seed": 1})
+    log.close()
+    rec = json.loads(path.read_text())
+    assert rec["mission_id"] == "S3-F2-seed1-x"
+    assert rec["run"] == {"setup": "S3", "fault": "F2", "seed": 1}
