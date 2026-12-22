@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from app.camera.types import Frame
-from app.config import SenderConfig
+from app.config import SenderConfig, StoreAndForwardConfig
 from app.inference.fake import FakeInference
 from app.packager.package import Quality, build_packages
 from app.sender.queue import DiskQueue
@@ -44,7 +44,11 @@ def refuse(request: httpx.Request):
 
 async def run_sender(tmp_path, handler, n=3, mission_id="m1", **cfg):
     """Runs a StoredSender over n frames. Returns (sender, events)."""
-    cfg = SenderConfig(queue_dir=tmp_path / "queue", retry_delay_s=0.01, **cfg)
+    cfg = SenderConfig(
+        store_and_forward=StoreAndForwardConfig(enabled=True, queue_dir=tmp_path / "queue"),
+        retry_delay_s=0.01,
+        **cfg,
+    )
     uplink = Uplink("http://gs/uplink", transport=httpx.MockTransport(handler))
     log = MissionLogger(tmp_path / "m.jsonl").open()
     sender = StoredSender(cfg, uplink, mission_id, log)

@@ -44,7 +44,7 @@ def build_inference(cfg: InferenceConfig) -> Inference:
 def build_sender(
     cfg: SenderConfig, mission_id: str, uplink: Uplink, log: MissionLogger
 ) -> Sender:
-    if cfg.store_and_forward:
+    if cfg.store_and_forward.enabled:
         return StoredSender(cfg=cfg, mission_id=mission_id, uplink=uplink, log=log)
     else:
         return DirectSender(cfg=cfg, mission_id=mission_id, uplink=uplink, log=log)

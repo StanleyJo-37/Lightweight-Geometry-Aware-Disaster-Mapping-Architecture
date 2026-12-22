@@ -1,4 +1,4 @@
-from app.config import SenderConfig
+from app.config import SenderConfig, StoreAndForwardConfig
 from app.main import build_sender
 from app.sender.direct import DirectSender
 from app.sender.stored import StoredSender
@@ -6,10 +6,15 @@ from app.sender.uplink import Uplink
 from app.utils.logging import MissionLogger
 
 
-async def make(tmp_path, **cfg):
+async def make(tmp_path, store_and_forward: bool):
+    cfg = SenderConfig(
+        store_and_forward=StoreAndForwardConfig(
+            enabled=store_and_forward, queue_dir=tmp_path / "queue"
+        )
+    )
     uplink = Uplink("http://gs/uplink")
     log = MissionLogger(tmp_path / "m.jsonl").open()
-    sender = build_sender(SenderConfig(queue_dir=tmp_path / "queue", **cfg), "m1", uplink, log)
+    sender = build_sender(cfg, "m1", uplink, log)
     return sender, uplink, log
 
 

@@ -24,7 +24,7 @@ class CameraConfig(SharedBaseConfig):
     backend: Literal["replay"] = "replay"
     fps: float = 2.0
     recording_dir: Path = Path("recordings/dummy")
-    replay_speed: float = Field(1.0, gt=0)
+    replay_speed: float = Field(default=1.0, gt=0)
 
 class InferenceConfig(SharedBaseConfig):
     backend: Literal["fake", "onnx", "tensorrt"] = "tensorrt"
@@ -43,16 +43,38 @@ class PackagerConfig(SharedBaseConfig):
         SemanticClass.ROAD_BLOCKED: 1.0,
     }
 
-class SenderConfig(SharedBaseConfig):
-    store_and_forward: bool = False
-    adaptive_quality: bool = True
-    damage_first: bool = True
-    multipath_tcp: bool = True
+# Resilient Mechanisms -- Start
+class StoreAndForwardConfig(SharedBaseConfig):
+    enabled: bool = False
     queue_dir: Path = Path("queue")
+    
+class AdaptiveQualityConfig(SharedBaseConfig):
+    enabled: bool = False
+    backlog_frames_high: int = Field(default=2, ge=1)
+    step_down_after_s: float = Field(default=2.0, gt=0)
+    step_up_after_s: float = Field(default=5.0, gt=0)
+    tick_s: float = Field(default=0.25, gt=0)
+
+class DamageFirstConfig(SharedBaseConfig):
+    enabled: bool = False
+
+class MultipathTCPConfig(SharedBaseConfig):
+    enabled: bool = False
+    
+# Resilient Mechanisms -- End
+
+class SenderConfig(SharedBaseConfig):
+    store_and_forward: StoreAndForwardConfig = StoreAndForwardConfig()
+    adaptive_quality: AdaptiveQualityConfig = AdaptiveQualityConfig()
+    damage_first: DamageFirstConfig = DamageFirstConfig()
+    multipath_tcp: MultipathTCPConfig = MultipathTCPConfig()
+    
     retry_delay_s: float = 2.0
-    stats_interval_s: float = Field(1.0, gt=0)  # queue_stats event period
+    stats_interval_s: float = Field(default=1.0, gt=0)  # queue_stats event period
     drain_timeout_s: float = 60.0
 
+
+    
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -62,7 +84,7 @@ class Settings(BaseSettings):
     mission_id: str | None = None
     uplink: UplinkConfig = UplinkConfig()
     log: LogConfig = LogConfig()
-    camera: CameraConfig = CameraConfig(replay_speed=1.0)
+    camera: CameraConfig = CameraConfig()
     inference: InferenceConfig = InferenceConfig()
     telemetry: TelemetryConfig = TelemetryConfig()
     packager: PackagerConfig = PackagerConfig()
