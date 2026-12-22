@@ -21,12 +21,13 @@ class StoredSender(Sender):
     
     async def run(self, inp: Queue) -> None:
         intake_done = asyncio.Event()
-        drain_done = asyncio.Event()
         try:
             async with asyncio.TaskGroup() as tg:
                 tg.create_task(self._intake(inp, intake_done))
-                tg.create_task(self._drain_then_signal(intake_done, drain_done))
-                tg.create_task(self._report_stats(drain_done))
+                stats = tg.create_task(self._report_stats())
+                await self._drain(intake_done)
+                stats.cancel()  # it loops forever, so the group would never end
+            await self._log_stats()  # what is left when the drain stopped
         finally:
             self._queue.close()
 
@@ -44,26 +45,12 @@ class StoredSender(Sender):
                 self._log.queued(frame.seq, package.quality.value, kind, package.size)
         finally:
             intake_done.set()
-        
-    
-    async def _drain_then_signal(
-        self, intake_done: asyncio.Event, drain_done: asyncio.Event
-    ) -> None:
-        """Runs the drain, then tells the stats reporter to stop (even on a crash)."""
-        try:
-            await self._drain(intake_done)
-        finally:
-            drain_done.set()
 
-    async def _report_stats(self, drain_done: asyncio.Event) -> None:
-        """Log queue_stats every `stats_interval_s`, plus one last snapshot at the end."""
-        while not drain_done.is_set():
+    async def _report_stats(self) -> None:
+        """Log queue_stats every `stats_interval_s`, until cancelled."""
+        while True:
             await self._log_stats()
-            try:
-                await asyncio.wait_for(drain_done.wait(), self._cfg.stats_interval_s)
-            except asyncio.TimeoutError:
-                pass
-        await self._log_stats()  # what is left when the drain stopped
+            await asyncio.sleep(self._cfg.stats_interval_s)
 
     async def _log_stats(self) -> None:
         frames, size = await asyncio.to_thread(self._queue.stats)
