@@ -203,7 +203,7 @@ def load_run(folder: Path) -> dict:
     return result
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None, quiet: bool = False) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("runs", nargs="+", type=Path, help="run folders")
     parser.add_argument("--csv", type=Path, help="one row per run, without the coverage curve")
@@ -215,8 +215,9 @@ def main(argv: list[str] | None = None) -> None:
             writer = csv.DictWriter(f, fieldnames=CSV_COLUMNS, extrasaction="ignore")
             writer.writeheader()
             writer.writerows(results)
-    json.dump(results[0] if len(results) == 1 else results, sys.stdout, indent=2)
-    print()
+    if not quiet:
+        json.dump(results[0] if len(results) == 1 else results, sys.stdout, indent=2)
+        print()
 
 
 if __name__ == "__main__":

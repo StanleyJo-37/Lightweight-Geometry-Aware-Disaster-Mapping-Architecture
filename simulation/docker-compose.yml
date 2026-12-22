@@ -1,3 +1,19 @@
+# The simulation: PX4 + Gazebo, the ground station and the drone app.
+#
+#   docker compose up --build            one run by hand (S1, no fault)
+#   ./run_matrix.py ...                  the experiment matrix (see README.md)
+#
+# Three bridge networks with fixed addresses (spec section 11):
+#   sim   px4-gazebo <-> drone-app    the camera (gz-transport)
+#   wifi  drone-app  <-> ground-station   the link the faults are applied to
+#   lte   drone-app  <-> ground-station   the second path, used by S5 (MPTCP)
+# The fault goes on the drone app's wifi interface, so only the drone-to-
+# ground-station traffic is impaired, never the camera. Change the subnets if
+# they clash with ones you already use (run_matrix.py reads them from here).
+#
+# The runner sets RUN_DIR (where one run's logs go), DRONE_ENV_FILE (the run's
+# labels and sender switches) and GS_MPTCP.
+
 services:
   px4-gazebo:
     image: px4io/px4-sitl-gazebo:v1.18.0
@@ -14,32 +30,45 @@ services:
       - XAUTHORITY=/tmp/px4.xauth
       - QT_QPA_PLATFORM=xcb
       - LIBGL_ALWAYS_SOFTWARE=1
-      # Programs only see each other's topics inside the same partition.
+      # Programs only see each other's topics inside the same partition. GZ_IP
+      # picks the sim-network address, since discovery would otherwise use any.
       - GZ_PARTITION=${GZ_PARTITION:-drone}
+      - GZ_IP=172.28.3.10
       # - HEADLESS=1
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:ro
       - /tmp/px4.xauth:/tmp/px4.xauth:ro
     ipc: host
-    network_mode: host
+    networks:
+      sim:
+        ipv4_address: 172.28.3.10
 
-  # Receives the packages the drone sends. Same host network as the others, so
-  # the drone reaches it at localhost:9000.
+  # Receives the packages the drone sends. Its logs (arrivals.jsonl) go to the run folder.
   ground-station:
     build: ../ground-station
     container_name: ground-station
-    restart: unless-stopped
+    restart: "no"
     environment:
       - GS_SERVER__PORT=9000
-      # - GS_SERVER__MPTCP=true  # listen with Multipath TCP (S5)
+      - GS_SERVER__MPTCP=${GS_MPTCP:-false}  # S5: listen with Multipath TCP
     volumes:
-      - ./data/ground-station:/data
-    network_mode: host
+      - ${RUN_DIR:-./data}/gs:/data
+    cap_add:
+      - NET_ADMIN # S5: `ip mptcp endpoint add`
+    sysctls:
+      net.mptcp.enabled: 1
+    networks:
+      wifi:
+        ipv4_address: 172.28.1.10
+      lte:
+        ipv4_address: 172.28.2.10
 
-  # The drone app: Gazebo camera and PX4 telemetry in, packages out.
-  # `docker compose up --build` starts all three. Resilient mechanisms are off
-  # unless you turn them on with the DRONE_SENDER__* variables (src/app/config.py).
-  # cap_add NET_ADMIN is for the netem and MPTCP scripts run inside this container.
+  # The drone app: Gazebo camera in, packages out over wifi (and lte in S5).
+  # Telemetry is off: PX4's MAVLink does not reach another container without
+  # extra PX4 settings, and the paper's metrics do not use positions. Set
+  # DRONE_TELEMETRY__BACKEND=mavsdk for a flight that records them.
+  # Resilient mechanisms and the run's labels come from DRONE_ENV_FILE
+  # (the runner writes it); without one every mechanism is off (S1).
   drone-app:
     build: ../onboard
     container_name: drone-app
@@ -47,21 +76,47 @@ services:
     depends_on:
       - px4-gazebo
       - ground-station
-    cap_add:
-      - NET_ADMIN
+    # The app starts after a short delay: time for the runner to apply the
+    # fault and the MPTCP endpoints before the first frame is sent.
+    command: ["sh", "-c", "sleep ${DRONE_START_DELAY_S:-0} && exec uv run --no-sync python -m app.main"]
+    env_file:
+      - path: ${DRONE_ENV_FILE:-./drone.env}
+        required: false
     environment:
       - GZ_PARTITION=${GZ_PARTITION:-drone}
+      - GZ_IP=172.28.3.20
       - DRONE_CAMERA__BACKEND=gazebo
       # Default topic is for x500_mono_cam_down in baylands; see `gz topic -l`.
       # - DRONE_CAMERA__GAZEBO_TOPIC=/world/baylands/model/x500_mono_cam_down_0/link/camera_link/sensor/camera/image
-      - DRONE_TELEMETRY__BACKEND=mavsdk
-      - DRONE_UPLINK__URL=http://localhost:9000/uplink
-      # Label the run (written to the log, names the mission), with the matching sender switches:
-      # - DRONE_RUN__SETUP=S2
-      # - DRONE_RUN__FAULT=F1
-      # - DRONE_RUN__SEED=1
-      # - DRONE_SENDER__STORE_AND_FORWARD__ENABLED=true
+      - DRONE_TELEMETRY__BACKEND=none
+      - DRONE_UPLINK__URL=http://172.28.1.10:9000/uplink
     volumes:
-      - ./data/missions:/app/missions
-      - ./data/queue:/app/queue
-    network_mode: host
+      - ${RUN_DIR:-./data}/drone:/app/missions
+      - ${RUN_DIR:-./data}/queue:/app/queue
+      - ./netem:/netem:ro
+      - ${RUN_DIR:-./data}/netem:/netem-state # the fault scripts' event log
+    cap_add:
+      - NET_ADMIN # netem and MPTCP endpoints
+    sysctls:
+      net.mptcp.enabled: 1
+    networks:
+      sim:
+        ipv4_address: 172.28.3.20
+      wifi:
+        ipv4_address: 172.28.1.20
+      lte:
+        ipv4_address: 172.28.2.20
+
+networks:
+  sim:
+    ipam:
+      config:
+        - subnet: 172.28.3.0/24
+  wifi:
+    ipam:
+      config:
+        - subnet: 172.28.1.0/24
+  lte:
+    ipam:
+      config:
+        - subnet: 172.28.2.0/24

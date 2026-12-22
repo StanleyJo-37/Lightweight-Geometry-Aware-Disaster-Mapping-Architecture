@@ -16,6 +16,12 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev
 
+# iproute2: `ip mptcp endpoint add`, for the S5 simulation setup. After the
+# dependency layers, so they stay cached.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends iproute2 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Packages land in /data (mount a volume there to keep them).
 ENV GS_STORAGE__DATA_DIR=/data \
     GS_SERVER__HOST=0.0.0.0 \

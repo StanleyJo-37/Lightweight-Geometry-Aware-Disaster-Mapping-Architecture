@@ -50,6 +50,12 @@ RUN uv sync --frozen --no-dev
 RUN echo /usr/lib/python3/dist-packages \
     > "$(.venv/bin/python -c 'import site; print(site.getsitepackages()[0])')/system-gazebo.pth"
 
+# procps: `pkill`, used by the fault scripts (simulation/netem/clear.sh). Down here
+# so the dependency layers above stay cached.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends procps \
+    && rm -rf /var/lib/apt/lists/*
+
 # The Gazebo partition this app joins; the simulator must use the same one.
 ENV GZ_PARTITION=drone
 

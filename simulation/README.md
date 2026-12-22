@@ -5,14 +5,36 @@ Tools for the experiment runs (spec section 9).
 ## Running the whole simulation
 
 ```bash
-docker compose up --build        # PX4 + Gazebo, ground station, drone app
+docker compose up --build        # PX4 + Gazebo, ground station, drone app (S1, no fault)
 ```
 
-All three run on the host network. The drone app reads the Gazebo camera and
-PX4 telemetry and sends to the ground station on `localhost:9000`. Packages and
-logs land in `simulation/data/` (ignored by git). The sim and the drone app
-must share a `GZ_PARTITION` (default `drone`, set with `GZ_PARTITION=...`),
-or the app sees no camera topics. Check with `gz topic -l` inside the sim.
+Three bridge networks with fixed addresses: `sim` (Gazebo to the drone app, the
+camera), `wifi` (drone app to ground station, where the faults go) and `lte`
+(the second path for S5). The sim and the drone app must share a
+`GZ_PARTITION` (default `drone`), or the app sees no camera topics; check with
+`gz topic -l` inside the sim. Telemetry is off in this layout (PX4's MAVLink
+does not reach another container without extra PX4 settings, and the metrics
+do not use positions).
+
+## The experiment matrix
+
+```bash
+./run_matrix.py                              # 5 setups x 4 faults x 3 seeds = 60 runs
+./run_matrix.py --setups S3 --faults F2 --seeds 1 --duration 90
+./run_matrix.py --dry-run                    # print the commands, run nothing
+```
+
+Each run starts a fresh ground station and drone app, applies the fault to the
+drone's wifi interface during the app's start delay (for S5 also the MPTCP
+endpoints on the lte interface), lets the app run for `--duration` seconds
+(default 120, at least 50 so F4's 30 s outage fits in the middle), then stops it
+with SIGTERM so it drains its queue with the fault still on. Logs are collected
+in `runs/<setup>-<fault>-seed<N>/` (`mission.jsonl`, `arrivals.jsonl`,
+`netem.events`, `metrics.json`, `run.json`), and `runs/summary.csv` gets one row
+per run. A run that already has `metrics.json` is skipped, so an interrupted
+matrix resumes (`--force` reruns). A failed run is recorded in its `run.json`
+and the matrix goes on. PX4 + Gazebo is started once and kept running
+(`--skip-sim` if it already is).
 
 ## Metrics
 
