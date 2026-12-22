@@ -11,7 +11,7 @@ import torch
 from app.camera.types import Frame
 from app.config import SenderConfig, StoreAndForwardConfig
 from app.inference.fake import FakeInference
-from app.packager.package import Quality, build_packages
+from app.packager.package import build_packages
 from app.sender.queue import DiskQueue
 from app.sender.stored import StoredSender
 from app.sender.uplink import Uplink
@@ -164,7 +164,7 @@ async def test_drain_timeout_is_not_logged_when_everything_was_sent(tmp_path):
 async def test_entries_left_by_an_earlier_run_are_sent_with_their_own_mission_id(tmp_path):
     # An earlier run died with one package still queued.
     old = DiskQueue(tmp_path / "queue")
-    old.put(make_item(7)[1][Quality.HIGH], "old-mission", "quick")
+    old.put(make_item(7)[1], "old-mission")
     old.close()
 
     seen = []
@@ -181,7 +181,7 @@ async def test_entries_left_by_an_earlier_run_are_sent_with_their_own_mission_id
 
 
 async def test_a_disk_failure_stops_the_sender_and_still_closes_the_queue(tmp_path, monkeypatch):
-    def broken_put(self, package, mission_id, kind):
+    def broken_put(self, packages, mission_id):
         raise OSError("disk full")
 
     monkeypatch.setattr(DiskQueue, "put", broken_put)

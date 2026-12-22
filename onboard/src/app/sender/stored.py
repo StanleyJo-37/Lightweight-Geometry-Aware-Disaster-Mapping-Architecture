@@ -40,7 +40,7 @@ class StoredSender(Sender):
                 package = packages[Quality.HIGH]
                 kind = "quick"
                 await asyncio.to_thread(
-                    self._queue.put, package, self._mission_id, kind
+                    self._queue.put, packages, self._mission_id
                 )
                 self._log.queued(frame.seq, package.quality.value, kind, package.size)
         finally:
@@ -74,7 +74,7 @@ class StoredSender(Sender):
                     self.undelivered = remaining
                     self._log.drain_timeout(remaining)
                 break
-            entry = await asyncio.to_thread(self._queue.next)
+            entry = await asyncio.to_thread(self._queue.next, "quick")
             if entry is None:
                 if intake_done.is_set():
                     break
@@ -82,11 +82,11 @@ class StoredSender(Sender):
                 continue
 
             await asyncio.to_thread(self._queue.mark_inflight, entry)
-            package = await asyncio.to_thread(self._queue.load, entry)
+            package = await asyncio.to_thread(self._queue.load, entry, Quality.HIGH)
 
             meta = build_meta(package, entry.mission_id, entry.kind)
             self._log.send_attempt(
-                entry.frame_seq, entry.quality, entry.kind, entry.bytes
+                entry.frame_seq, package.quality.value, entry.kind, package.size
             )
             started = clock.monotonic()
 
@@ -96,9 +96,9 @@ class StoredSender(Sender):
                 ms = (clock.monotonic() - started) * 1000
                 self._log.send_failed(
                     entry.frame_seq,
-                    entry.quality,
+                    package.quality.value,
                     entry.kind,
-                    entry.bytes,
+                    package.size,
                     ms,
                     type(e).__name__,
                 )
@@ -107,6 +107,6 @@ class StoredSender(Sender):
             else:
                 ms = (clock.monotonic() - started) * 1000
                 self._log.ack(
-                    entry.frame_seq, entry.quality, entry.kind, entry.bytes, ms
+                    entry.frame_seq, package.quality.value, entry.kind, package.size, ms
                 )
                 await asyncio.to_thread(self._queue.mark_acked, entry)

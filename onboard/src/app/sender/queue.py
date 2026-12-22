@@ -1,3 +1,16 @@
+"""Packages waiting to be sent, on disk, so they survive a crash or restart.
+
+One row per frame. A row means "the high version of this frame is still owed".
+`kind` is the lane the frame waits in:
+
+    quick    nothing sent yet
+    upgrade  already sent at medium or low, the high version still has to follow
+
+Every quality level of a frame is stored, so the sender picks one when it sends:
+
+    <dir>/<mission_id>/<frame_seq>/<quality>/   the PNGs and meta.json
+"""
+
 import json
 import os
 import shutil
@@ -13,10 +26,9 @@ from app.utils import clock
 class Entry:
     mission_id: str
     frame_seq: int
-    quality: str
     kind: str
     damage_score: float
-    bytes: int
+    bytes: int  # size of the high package
 
 class DiskQueue:
     def __init__(self, dir: Path):
@@ -29,7 +41,6 @@ class DiskQueue:
             CREATE TABLE IF NOT EXISTS queue (
                 mission_id   TEXT    NOT NULL,
                 frame_seq    INTEGER NOT NULL,
-                quality      TEXT    NOT NULL,
                 kind         TEXT    NOT NULL,
                 state        TEXT    NOT NULL DEFAULT 'pending',
                 damage_score REAL    NOT NULL,
@@ -37,7 +48,7 @@ class DiskQueue:
                 bytes        INTEGER NOT NULL,
                 attempts     INTEGER NOT NULL DEFAULT 0,
                 enqueued_at  TEXT    NOT NULL,
-                PRIMARY KEY (mission_id, frame_seq, quality)
+                PRIMARY KEY (mission_id, frame_seq)
             )
         """)
         self._db.execute("UPDATE queue SET state='pending' WHERE state='inflight'")
@@ -45,7 +56,7 @@ class DiskQueue:
         self.orphans_removed = self._remove_orphans()
 
     def _remove_orphans(self) -> int:
-        """Delete package folders that no row points to. Returns how many.
+        """Delete frame folders that no row points to. Returns how many.
 
         Two crashes leave them behind: one between writing the files and
         inserting the row (a `.tmp` or finished folder with no row), and one
@@ -53,9 +64,9 @@ class DiskQueue:
         are the truth: a folder with no row will never be sent.
         """
         known = {
-            self.to_folder(mission_id, seq, quality)
-            for mission_id, seq, quality in self._db.execute(
-                "SELECT mission_id, frame_seq, quality FROM queue"
+            self.to_folder(mission_id, seq)
+            for mission_id, seq in self._db.execute(
+                "SELECT mission_id, frame_seq FROM queue"
             )
         }
         removed = 0
@@ -68,13 +79,16 @@ class DiskQueue:
                 mission_dir.rmdir()  # nothing left for this mission
         return removed
 
-    def to_folder(self, mission_id: str, seq: int, quality: str) -> Path:
-        return self._dir / mission_id / f"{seq}_{quality}"
+    def to_folder(self, mission_id: str, seq: int) -> Path:
+        return self._dir / mission_id / str(seq)
 
-    def put(self, package: Package, mission_id: str, kind: str) -> None:
-        """Store one package: files first, row last, so a crash never leaves a
-        row without its files. Putting the same package twice does nothing."""
-        final = self.to_folder(mission_id, package.seq, package.quality.value)
+    def put(self, packages: dict[Quality, Package], mission_id: str) -> None:
+        """Store every level of one new frame, in the quick lane.
+
+        Files first, row last, so a crash never leaves a row without its files.
+        Putting the same frame twice does nothing."""
+        high = packages[Quality.HIGH]
+        final = self.to_folder(mission_id, high.seq)
         if final.exists():
             return
 
@@ -82,92 +96,115 @@ class DiskQueue:
         # place: the rename is atomic, so `final` is never half-written.
         tmp = final.with_name(final.name + ".tmp")
         shutil.rmtree(tmp, ignore_errors=True)  # leftovers from an earlier crash
-        tmp.mkdir(parents=True)
-
-        files = {f"{name}.png": data for name, data in package.files.items()}
-        files["meta.json"] = json.dumps(package.meta).encode()
-        for filename, data in files.items():
-            with open(tmp / filename, "wb") as f:
-                f.write(data)
-                f.flush()
-                os.fsync(f.fileno())  # on disk, not just in the OS cache
+        for quality, package in packages.items():
+            folder = tmp / quality.value
+            folder.mkdir(parents=True)
+            files = {f"{name}.png": data for name, data in package.files.items()}
+            files["meta.json"] = json.dumps(package.meta).encode()
+            for filename, data in files.items():
+                with open(folder / filename, "wb") as f:
+                    f.write(data)
+                    f.flush()
+                    os.fsync(f.fileno())  # on disk, not just in the OS cache
         tmp.rename(final)
 
         with self._lock, self._db:
             self._db.execute(
-                "INSERT OR IGNORE INTO queue (mission_id, frame_seq, quality, kind, "
+                "INSERT OR IGNORE INTO queue (mission_id, frame_seq, kind, "
                 "damage_score, captured_at, bytes, enqueued_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "VALUES (?, ?, 'quick', ?, ?, ?, ?)",
                 (
-                    mission_id, package.seq, package.quality.value, kind,
-                    package.meta["damage"]["score"], package.meta["captured_at"],
-                    package.size, clock.to_iso(clock.now()),
+                    mission_id, high.seq,
+                    high.meta["damage"]["score"], high.meta["captured_at"],
+                    high.size, clock.to_iso(clock.now()),
                 ),
             )
 
-    def next(self) -> Entry | None:
-        """The oldest package that is waiting to be sent, or None.
+    def next(self, kind: str) -> Entry | None:
+        """The oldest frame waiting in lane `kind` ("quick" or "upgrade"), or None.
 
-        Only looks: it does not mark the package as in flight (mark_inflight
+        Only looks: it does not mark the frame as in flight (mark_inflight
         does that) and does not read its files.
         """
         with self._lock:
             row = self._db.execute(
-                "SELECT mission_id, frame_seq, quality, kind, damage_score, bytes "
-                "FROM queue WHERE state = 'pending' ORDER BY rowid LIMIT 1"
+                "SELECT mission_id, frame_seq, kind, damage_score, bytes "
+                "FROM queue WHERE state = 'pending' AND kind = ? "
+                "ORDER BY rowid LIMIT 1",
+                (kind,),
             ).fetchone()
         return Entry(*row) if row else None
 
-    def load(self, entry: Entry) -> Package:
-        folder = self.to_folder(entry.mission_id, entry.frame_seq, entry.quality)
+    def quick_len(self) -> int:
+        """New frames waiting for their first send: what the quality policy watches.
+
+        Leaves out the frame being sent and the upgrades."""
+        with self._lock:
+            return self._db.execute(
+                "SELECT COUNT(*) FROM queue WHERE kind = 'quick' AND state = 'pending'"
+            ).fetchone()[0]
+
+    def load(self, entry: Entry, quality: Quality) -> Package:
+        """Read one quality level of a frame from disk."""
+        folder = self.to_folder(entry.mission_id, entry.frame_seq) / quality.value
         meta = json.loads((folder / "meta.json").read_text())
         files = {p.stem: p.read_bytes() for p in folder.glob("*.png")}
         return Package(
             seq=entry.frame_seq,
-            quality=Quality(entry.quality),
+            quality=quality,
             meta=meta,
-            files=files
+            files=files,
         )
-        
+
     def _set_state(self, entry: Entry, state: str, attempts_delta: int = 0) -> None:
         with self._lock, self._db:
             self._db.execute(
                 "UPDATE queue SET state=?, attempts=attempts+? "
-                "WHERE mission_id=? AND frame_seq=? AND quality=?",
-                (state, attempts_delta, entry.mission_id, entry.frame_seq, entry.quality),
+                "WHERE mission_id=? AND frame_seq=?",
+                (state, attempts_delta, entry.mission_id, entry.frame_seq),
             )
 
     def requeue(self, entry: Entry) -> None:
-        """A send failed: put the package back so it is retried."""
+        """A send failed: put the frame back in its lane so it is retried."""
         self._set_state(entry, "pending")
 
     def mark_inflight(self, entry: Entry) -> None:
-        """Claim a package for sending, so next() does not return it again."""
+        """Claim a frame for sending, so next() does not return it again."""
         self._set_state(entry, "inflight", attempts_delta=1)
 
+    def promote_to_upgrade(self, entry: Entry) -> None:
+        """A medium or low package was acked: the high version is still owed,
+        so move the frame to the upgrade lane."""
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE queue SET kind='upgrade', state='pending' "
+                "WHERE mission_id=? AND frame_seq=?",
+                (entry.mission_id, entry.frame_seq),
+            )
+
     def mark_acked(self, entry: Entry) -> None:
-        """The ground station acked it: delete the row, then the files.
+        """The high package was acked: delete the row, then the files.
 
         Row first: a crash in between leaves a folder with no row (cleaned up
         at start-up), never a row whose files are gone.
         """
         with self._lock, self._db:
             self._db.execute(
-                "DELETE FROM queue WHERE mission_id=? AND frame_seq=? AND quality=?",
-                (entry.mission_id, entry.frame_seq, entry.quality),
+                "DELETE FROM queue WHERE mission_id=? AND frame_seq=?",
+                (entry.mission_id, entry.frame_seq),
             )
         shutil.rmtree(
-            self.to_folder(entry.mission_id, entry.frame_seq, entry.quality),
+            self.to_folder(entry.mission_id, entry.frame_seq),
             ignore_errors=True,
         )
 
     def count(self) -> int:
-        """How many packages are still queued (pending or in flight)."""
+        """How many frames are still queued (pending or in flight)."""
         with self._lock:
             return self._db.execute("SELECT COUNT(*) FROM queue").fetchone()[0]
 
     def stats(self) -> tuple[int, int]:
-        """(packages, bytes) still queued, pending or in flight."""
+        """(frames, bytes of their high packages) still queued, pending or in flight."""
         with self._lock:
             frames, total = self._db.execute(
                 "SELECT COUNT(*), COALESCE(SUM(bytes), 0) FROM queue"
