@@ -137,7 +137,21 @@ class SegmentationModel:
             self.warmup()
 
         if X.shape == self.input_shape:
-            return [self._predict_once(X)]
+            now = datetime.now()
+
+            start = time.perf_counter()
+            prediction = self._predict_once(X)
+            end = time.perf_counter()
+
+            return DPredictionBatch(
+                predictions=[prediction],
+                meta=DPredictionBatchMeta(
+                    batch_id=uuid.uuid4(),
+                    timestamp=now,
+                    inference_ms=end - start,
+                    version=self.version,
+                ),
+            )
 
         X = X.contiguous()
 

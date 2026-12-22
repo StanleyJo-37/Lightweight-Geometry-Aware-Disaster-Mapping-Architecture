@@ -22,6 +22,7 @@ class DPredictionBatchMeta(BaseModel):
     batch_id: UUID
     inference_ms: float
     timestamp: datetime
+    version: str
 
 
 class DPredictionBatch(BaseModel):
