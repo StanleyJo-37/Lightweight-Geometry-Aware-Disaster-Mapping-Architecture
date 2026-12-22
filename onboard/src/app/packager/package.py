@@ -58,6 +58,8 @@ def build_packages(
             "captured_at": clock.to_iso(frame.captured_at),
             "damage": damage,
         }
+        if frame.position is not None:
+            meta["position"] = frame.position
         return Package(frame.seq, quality, meta, files)
 
     seg_high = upscale_seg(result.seg, 8)

@@ -6,6 +6,7 @@ recording drains through the whole pipeline and the program exits by itself.
 """
 
 import asyncio
+import dataclasses
 import signal
 import sys
 from asyncio import Queue
@@ -14,7 +15,14 @@ from pathlib import Path
 
 from app.camera.base import Camera
 from app.camera.replay import ReplayCamera
-from app.config import CameraConfig, InferenceConfig, SenderConfig, Settings, config_hash
+from app.config import (
+    CameraConfig,
+    InferenceConfig,
+    SenderConfig,
+    Settings,
+    TelemetryConfig,
+    config_hash,
+)
 from app.inference.base import Inference
 from app.inference.fake import FakeInference
 from app.packager.package import build_packages
@@ -22,6 +30,9 @@ from app.sender.base import Sender
 from app.sender.direct import DirectSender
 from app.sender.stored import StoredSender
 from app.sender.uplink import Uplink
+from app.telemetry.base import NoTelemetry, Telemetry
+from app.telemetry.mavsdk_px4 import MavsdkTelemetry
+from app.telemetry.replay import ReplayTelemetry
 from app.utils import clock
 from app.utils.classes import SemanticClass
 from app.utils.logging import MissionLogger
@@ -32,6 +43,26 @@ def build_camera(cfg: CameraConfig) -> Camera:
     if cfg.backend == "replay":
         return ReplayCamera(Path(cfg.recording_dir), speed=cfg.replay_speed)
     raise ValueError(f"unknown camera backend: {cfg.backend}")
+
+
+def build_telemetry(cfg: TelemetryConfig, camera: CameraConfig) -> Telemetry:
+    """Pick the position source from config."""
+    if cfg.backend == "none":
+        return NoTelemetry()
+    if cfg.backend == "replay":
+        return ReplayTelemetry(Path(camera.recording_dir))
+    if cfg.backend == "mavsdk":
+        return MavsdkTelemetry(cfg.address, cfg.keep_s, cfg.max_age_s)
+    raise ValueError(f"unknown telemetry backend: {cfg.backend}")
+
+
+async def telemetry_task(telemetry: Telemetry, log: MissionLogger) -> None:
+    """Runs the position source beside the pipeline. If it fails the mission
+    goes on, and frames just carry no position."""
+    try:
+        await telemetry.run()
+    except Exception as e:
+        log.telemetry_failed(f"{type(e).__name__}: {e}")
 
 
 def build_inference(cfg: InferenceConfig) -> Inference:
@@ -51,12 +82,18 @@ def build_sender(
 
 
 async def camera_stage(
-    camera: Camera, out: Queue, log: MissionLogger, stop: asyncio.Event
+    camera: Camera,
+    out: Queue,
+    log: MissionLogger,
+    stop: asyncio.Event,
+    telemetry: Telemetry | None = None,
 ) -> int:
     """Returns the number of frames the camera produced."""
     count = 0
     async for frame in camera.frames():
         log.frame_captured(frame.seq, frame.captured_at)
+        if telemetry is not None and (position := telemetry.position_for(frame)):
+            frame = dataclasses.replace(frame, position=position.to_dict())
         count += 1
         await out.put(frame)
         if stop.is_set():
@@ -121,6 +158,7 @@ async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -
     log.mission_start(config_hash(settings), settings.model_dump(mode="json"))
     started = clock.monotonic()
     camera = build_camera(settings.camera)
+    telemetry = build_telemetry(settings.telemetry, settings.camera)
     model = build_inference(settings.inference)
     uplink = Uplink(settings.uplink.url, settings.uplink.timeout_s)
     sender = build_sender(settings.sender, mission_id, uplink, log)
@@ -152,11 +190,14 @@ async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -
     # One worker thread for inference: frames are processed one at a time, in order.
     camera_task = None
     aborted = False
+    # Not part of the TaskGroup: a live source never ends by itself, and losing
+    # it must not stop the mission.
+    telemetry_bg = asyncio.create_task(telemetry_task(telemetry, log))
     try:
         with ThreadPoolExecutor(max_workers=1) as pool:
             async with asyncio.TaskGroup() as tg:
                 camera_task = tg.create_task(
-                    camera_stage(camera, to_inference, log, stop)
+                    camera_stage(camera, to_inference, log, stop, telemetry)
                 )
                 tg.create_task(
                     inference_stage(to_inference, to_packager, model, pool, log)
@@ -173,6 +214,7 @@ async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -
         aborted = True
         mission_task.uncancel()
     finally:
+        telemetry_bg.cancel()
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.remove_signal_handler(sig)
         await uplink.aclose()

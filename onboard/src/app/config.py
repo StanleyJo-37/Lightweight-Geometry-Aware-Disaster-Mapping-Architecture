@@ -37,7 +37,11 @@ class InferenceConfig(SharedBaseConfig):
     engine_path: Path = Path("models/model.engine")
 
 class TelemetryConfig(SharedBaseConfig):
-    telemetry_val: float = 2.0
+    # replay: the positions saved with the camera's recording. mavsdk: PX4 over MAVLink.
+    backend: Literal["none", "replay", "mavsdk"] = "replay"
+    address: str = "udpin://0.0.0.0:14540"  # PX4 SITL's usual MAVLink port
+    keep_s: float = Field(default=30.0, gt=0)  # how much position history to keep
+    max_age_s: float = Field(default=2.0, gt=0)  # a position further from the capture time is not used
 
 class PackagerConfig(SharedBaseConfig):
     damage_weights: dict[SemanticClass, float] = {

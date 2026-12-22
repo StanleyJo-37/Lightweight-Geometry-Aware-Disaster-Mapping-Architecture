@@ -84,6 +84,10 @@ class MissionLogger:
             reason=reason,
         )
 
+    def telemetry_failed(self, reason: str) -> None:
+        """The position source stopped. The mission goes on; frames carry no position."""
+        self._write("telemetry_failed", reason=reason)
+
     def inference_done(self, seq: int, ms: float) -> None:
         self._write("inference_done", seq=seq, ms=round(ms, 2))
 
