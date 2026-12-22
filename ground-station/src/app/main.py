@@ -23,5 +23,5 @@ def listening_socket(host: str, port: int, mptcp: bool) -> socket.socket:
 def main() -> None:
     """Console script entry point (`uv run app`)."""
     s = get_settings()
-    sock = listening_socket(s.host, s.port, s.mptcp)
+    sock = listening_socket(s.server.host, s.server.port, s.server.mptcp)
     uvicorn.Server(uvicorn.Config(app)).run(sockets=[sock])

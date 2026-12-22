@@ -6,14 +6,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.factory import create_app
-from app.settings import Settings, get_settings
+from app.settings import FaultConfig, Settings, StorageConfig, get_settings
 
 
 @pytest.fixture
 def make_client(tmp_path):
     def make(**overrides):
         app = create_app()
-        app.dependency_overrides[get_settings] = lambda: Settings(data_dir=tmp_path, **overrides)
+        settings = Settings(storage=StorageConfig(data_dir=tmp_path), faults=FaultConfig(**overrides))
+        app.dependency_overrides[get_settings] = lambda: settings
         return TestClient(app)
     return make
 
@@ -92,9 +93,6 @@ def test_wrong_files_for_quality_rejected(make_client, tmp_path):
 
 
 def test_fail_every_injects_503_and_stores_nothing(make_client, tmp_path):
-    import app.apis.uplink as mod
-    from itertools import count
-    mod._request_counter = count(1)
     client = make_client(fail_every=2)
     assert post(client, seq=1).status_code == 200
     assert post(client, seq=2).status_code == 503
@@ -266,11 +264,51 @@ def test_put_before_start_and_unknown_status_are_404(make_client):
 
 
 def test_chunked_fail_every_injects_503_and_appends_nothing(make_client):
-    import app.apis.uplink as mod
-    from itertools import count
-    mod._request_counter = count(1)
     client = make_client(fail_every=2)
     blob = make_blob()
     uid = start(client, blob).json()["upload_id"]              # request 1
     assert put(client, uid, blob, 0, 50).status_code == 503    # request 2: nothing appended
     assert put(client, uid, blob, 0, 50).json()["received"] == 50  # the retry works
+
+
+# --- structure ------------------------------------------------------------
+
+
+def arrivals(tmp_path, mission="m1"):
+    lines = (tmp_path / mission / "arrivals.jsonl").read_text().splitlines()
+    return [json.loads(line) for line in lines]
+
+
+def test_two_apps_count_injected_failures_separately(make_client):
+    a, b = make_client(fail_every=2), make_client(fail_every=2)
+    assert post(a, seq=1).status_code == 200
+    assert post(b, seq=1).status_code == 200  # b's first request, not its second
+    assert post(a, seq=2).status_code == 503
+    assert post(b, seq=2).status_code == 503
+
+
+def test_arrival_time_is_taken_before_the_injected_delay(make_client, tmp_path):
+    import time
+    from datetime import datetime
+
+    client = make_client(delay_s=0.3)
+    sent = time.time()
+    assert post(client).status_code == 200
+    done = time.time()
+    arrived = datetime.fromisoformat(arrivals(tmp_path)[0]["arrived_at"])
+    assert sent - 0.05 <= arrived.timestamp() <= sent + 0.15  # before the 0.3 s sleep
+    assert done - sent >= 0.3
+
+
+def test_the_best_quality_wins_whatever_the_folder_names_sort_like(make_client, tmp_path):
+    """Folders sort high < low < medium by name; the lookup must go by quality."""
+    from app.storage import Locks, PackageStore
+
+    store = PackageStore(tmp_path, Locks())
+    (tmp_path / "m1" / "5_medium").mkdir(parents=True)
+    assert store.stored_quality("m1", 5) == "medium"
+    (tmp_path / "m1" / "5_high").mkdir()
+    assert store.stored_quality("m1", 5) == "high"
+    assert store.covered_by("m1", 5, "medium") == "ignored"
+    assert store.covered_by("m1", 5, "high") == "duplicate"
+    assert store.stored_quality("m1", 6) is None

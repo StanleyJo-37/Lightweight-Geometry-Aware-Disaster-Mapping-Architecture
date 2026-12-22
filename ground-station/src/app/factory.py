@@ -1,11 +1,13 @@
 import logging
 
-from fastapi import FastAPI, APIRouter
+from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .lifespan import lifespan
 from .apis.health import api_router as health_router
 from .apis.uplink import api_router as uplink_router
+from .faults import FaultInjector
+from .lifespan import lifespan
+from .storage import Locks
 
 logger = logging.getLogger()
 
@@ -34,6 +36,10 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # State shared by the requests of this app (and not by other apps in the same process).
+    app.state.locks = Locks()
+    app.state.faults = FaultInjector()
 
     inject_router(app)
 

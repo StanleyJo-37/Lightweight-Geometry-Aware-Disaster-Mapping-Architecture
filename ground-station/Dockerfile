@@ -17,10 +17,10 @@ COPY src ./src
 RUN uv sync --frozen --no-dev
 
 # Packages land in /data (mount a volume there to keep them).
-ENV GS_DATA_DIR=/data \
-    GS_HOST=0.0.0.0 \
-    GS_PORT=9000
-# Listen with Multipath TCP for the drone's S5 setup: -e GS_MPTCP=true
+ENV GS_STORAGE__DATA_DIR=/data \
+    GS_SERVER__HOST=0.0.0.0 \
+    GS_SERVER__PORT=9000
+# Listen with Multipath TCP for the drone's S5 setup: -e GS_SERVER__MPTCP=true
 VOLUME /data
 EXPOSE 9000
 

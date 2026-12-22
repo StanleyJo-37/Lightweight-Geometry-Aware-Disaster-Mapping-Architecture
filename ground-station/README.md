@@ -27,7 +27,9 @@ The drone expects the server on port 9000 (its default uplink URL is
 uv run app
 ```
 
-Settings come from `GS_*` environment variables (see `.env.example`).
+Settings come from `GS_*` environment variables, grouped with `__` (`GS_STORAGE__DATA_DIR`,
+`GS_SERVER__PORT`, `GS_FAULTS__FAIL_EVERY`, ...; see `.env.example`). The old flat names
+(`GS_DATA_DIR`, `GS_PORT`, ...) are refused at startup, with the new name in the message.
 
 ## Endpoints
 
@@ -39,8 +41,8 @@ Settings come from `GS_*` environment variables (see `.env.example`).
 | `GET`  | `/uplink/{upload_id}` | How much of an upload has arrived |
 | `POST` | `/uplink` | One-shot upload of a whole package (multipart) |
 
-Packages are stored under `<GS_DATA_DIR>/<mission_id>/<frame_seq>_<quality>/`.
+Packages are stored under `<GS_STORAGE__DATA_DIR>/<mission_id>/<frame_seq>_<quality>/`.
 A frame keeps only its best quality; a worse package is acked but not stored.
-Partial chunked uploads wait in `<GS_DATA_DIR>/.uploads/`.
+Partial chunked uploads wait in `<GS_STORAGE__DATA_DIR>/.uploads/`.
 
 Interactive docs: `http://127.0.0.1:8000/docs`

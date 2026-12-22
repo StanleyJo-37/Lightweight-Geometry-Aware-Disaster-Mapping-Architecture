@@ -30,8 +30,8 @@ services:
     container_name: ground-station
     restart: unless-stopped
     environment:
-      - GS_PORT=9000
-      # - GS_MPTCP=true  # listen with Multipath TCP (S5)
+      - GS_SERVER__PORT=9000
+      # - GS_SERVER__MPTCP=true  # listen with Multipath TCP (S5)
     volumes:
       - ./data/ground-station:/data
     network_mode: host
