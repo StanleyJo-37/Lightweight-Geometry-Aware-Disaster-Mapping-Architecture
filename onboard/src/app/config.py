@@ -25,8 +25,11 @@ class LogConfig(SharedBaseConfig):
     console: bool = True  # also print each event to stderr
     
 class CameraConfig(SharedBaseConfig):
-    backend: Literal["replay"] = "replay"
+    backend: Literal["replay", "gazebo"] = "replay"
     fps: float = 2.0
+    # gazebo: the camera sensor's image topic. The default is the PX4 x500_mono_cam_down
+    # model in the baylands world; `gz topic -l` lists the real ones.
+    gazebo_topic: str = "/world/baylands/model/x500_mono_cam_down_0/link/camera_link/sensor/camera/image"
     recording_dir: Path = Path("recordings/dummy")
     replay_speed: float = Field(default=1.0, gt=0)
 

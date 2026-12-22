@@ -5,8 +5,14 @@
 #     -e DRONE_UPLINK__URL=http://localhost:9000/uplink drone-app
 #
 # Settings are the DRONE_* environment variables (see src/app/config.py).
+# For the Gazebo camera add DRONE_CAMERA__BACKEND=gazebo and
+# DRONE_CAMERA__GAZEBO_TOPIC=<topic from `gz topic -l`>. --network host lets it
+# find the simulator, and GZ_PARTITION must match the simulator's (both default
+# to "drone", see simulation/docker-compose.yml).
+#
 # uv installs the exact Python the project pins (requires-python in pyproject.toml).
-FROM debian:bookworm-slim
+# Ubuntu 24.04 because the Gazebo Python bindings are built for its Python 3.12.
+FROM ubuntu:24.04
 
 # A recent uv: it can only download the Python versions it knows about, and
 # this project pins an exact patch release.
@@ -17,9 +23,16 @@ ENV UV_COMPILE_BYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 # iproute2: `tc` and `ip` for the netem faults and the MPTCP endpoints (needs
-# cap_add: [NET_ADMIN]). libgomp1: torch.
+# cap_add: [NET_ADMIN]). libgomp1: torch. The python3-gz-* packages are the
+# Gazebo Harmonic bindings for the gazebo camera, from the Gazebo apt repository.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends iproute2 libgomp1 \
+    && apt-get install -y --no-install-recommends ca-certificates curl iproute2 libgomp1 \
+    && curl -fsSL https://packages.osrfoundation.org/gazebo.gpg \
+        -o /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg \
+    && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] http://packages.osrfoundation.org/gazebo/ubuntu-stable noble main" \
+        > /etc/apt/sources.list.d/gazebo-stable.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends python3-gz-transport13 python3-gz-msgs10 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -30,6 +43,15 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY src ./src
 RUN uv sync --frozen --no-dev
+
+# Let the venv see the system Gazebo bindings. A .pth file goes after the venv's
+# own packages, so the venv's protobuf stays the one in use (PYTHONPATH would
+# put the older system copy first).
+RUN echo /usr/lib/python3/dist-packages \
+    > "$(.venv/bin/python -c 'import site; print(site.getsitepackages()[0])')/system-gazebo.pth"
+
+# The Gazebo partition this app joins; the simulator must use the same one.
+ENV GZ_PARTITION=drone
 
 # Not baked into the image, mount them: the recorded flight, the model files,
 # the mission logs and the disk queue. Relative paths in the config resolve here.

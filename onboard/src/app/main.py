@@ -6,6 +6,7 @@ recording drains through the whole pipeline and the program exits by itself.
 """
 
 import asyncio
+import contextlib
 import dataclasses
 import signal
 import sys
@@ -14,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from app.camera.base import Camera
+from app.camera.gazebo import GazeboCamera
 from app.camera.replay import ReplayCamera
 from app.config import (
     CameraConfig,
@@ -39,9 +41,11 @@ from app.utils.logging import MissionLogger
 
 
 def build_camera(cfg: CameraConfig) -> Camera:
-    """Pick the camera implementation from config. Later: gazebo, v4l2."""
+    """Pick the camera implementation from config. Later: v4l2."""
     if cfg.backend == "replay":
         return ReplayCamera(Path(cfg.recording_dir), speed=cfg.replay_speed)
+    if cfg.backend == "gazebo":
+        return GazeboCamera(cfg.gazebo_topic, frame_interval_s=1 / cfg.fps)
     raise ValueError(f"unknown camera backend: {cfg.backend}")
 
 
@@ -90,14 +94,17 @@ async def camera_stage(
 ) -> int:
     """Returns the number of frames the camera produced."""
     count = 0
-    async for frame in camera.frames():
-        log.frame_captured(frame.seq, frame.captured_at)
-        if telemetry is not None and (position := telemetry.position_for(frame)):
-            frame = dataclasses.replace(frame, position=position.to_dict())
-        count += 1
-        await out.put(frame)
-        if stop.is_set():
-            break
+    # aclosing: leaving the loop early must close the camera (a gazebo
+    # camera unsubscribes from its topic when its generator closes).
+    async with contextlib.aclosing(camera.frames()) as frames:
+        async for frame in frames:
+            log.frame_captured(frame.seq, frame.captured_at)
+            if telemetry is not None and (position := telemetry.position_for(frame)):
+                frame = dataclasses.replace(frame, position=position.to_dict())
+            count += 1
+            await out.put(frame)
+            if stop.is_set():
+                break
     await out.put(None)
     return count
 
