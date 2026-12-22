@@ -6,6 +6,8 @@ import tensorrt as trt
 import torch
 from cuda.bindings import runtime as cudart
 
+from app.dtos.prediction import DPrediction
+
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
@@ -93,11 +95,11 @@ class SegmentationModel:
         if warmup_after_build:
             self.warmup()
 
-    def _predict_once(self, X: torch.Tensor) -> torch.Tensor:
+    def _predict_once(self, X: torch.Tensor) -> DPrediction:
         if not self.warmed_up and not self.warming_up:
             self.warmup()
 
-        if X.ndim != 3:
+        if X.shape != self.input_shape:
             raise InputShapeError
 
         self.d_input.copy_(X)
@@ -105,25 +107,22 @@ class SegmentationModel:
         self.trt_context.execute_async_v3(self.stream_ptr)
         self.cuda_stream.synchronize()
 
-        return (
-            self.d_output_seg.clone(),
-            self.d_output_dpt.clone(),
-            self.d_output_nrm.clone(),
+        return DPrediction(
+            segmentation=self.d_output_seg.clone(),
+            depth=self.d_output_dpt.clone(),
+            surface_normal=self.d_output_nrm.clone(),
         )
 
-    def predict(self, X: torch.Tensor) -> torch.Tensor:
+    def predict(self, X: torch.Tensor) -> list[DPrediction]:
         if not self.warmed_up and not self.warming_up:
             self.warmup()
 
-        if X.ndim == 3:
-            return torch.tensor([self._predict_once(X)]).to(device=self.device)
+        if X.shape == self.input_shape:
+            return self._predict_once(X)
 
         X = X.contiguous()
 
-        outs = []
-        for input_data in X:
-            outs.append(self._predict_once(input_data))
-
+        outs = [self._predict_once(x) for x in X]
         return outs
 
     def warmup(self):
