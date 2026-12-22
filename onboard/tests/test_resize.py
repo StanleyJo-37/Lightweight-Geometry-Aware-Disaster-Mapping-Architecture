@@ -1,5 +1,5 @@
-import numpy as np
 import pytest
+import torch
 
 from app.packager.resize import (
     downscale_depth,
@@ -10,7 +10,12 @@ from app.packager.resize import (
 
 
 def make_seg():
-    return np.arange(16, dtype=np.uint8).reshape(4, 4)
+    return torch.arange(16, dtype=torch.uint8).reshape(4, 4)
+
+
+def random_seg(size, seed):
+    gen = torch.Generator().manual_seed(seed)
+    return torch.randint(0, 11, (size, size), dtype=torch.uint8, generator=gen)
 
 
 def test_keeps_the_top_left_pixel_of_each_block():
@@ -19,15 +24,14 @@ def test_keeps_the_top_left_pixel_of_each_block():
 
 
 def test_shape_and_dtype():
-    out = downscale_seg(np.zeros((640, 640), dtype=np.uint8), 2)
+    out = downscale_seg(torch.zeros((640, 640), dtype=torch.uint8), 2)
     assert out.shape == (320, 320)
-    assert out.dtype == np.uint8
+    assert out.dtype == torch.uint8
 
 
 def test_no_new_class_ids():
-    rng = np.random.default_rng(0)
-    seg = rng.integers(0, 11, (64, 64), dtype=np.uint8)
-    assert np.isin(downscale_seg(seg, 2), seg).all()
+    seg = random_seg(64, 0)
+    assert torch.isin(downscale_seg(seg, 2), seg).all()
 
 
 def test_result_is_an_independent_copy():
@@ -35,107 +39,106 @@ def test_result_is_an_independent_copy():
     out = downscale_seg(seg, 2)
     out[0, 0] = 99
     assert seg[0, 0] == 0
-    assert out.flags["C_CONTIGUOUS"]
+    assert out.is_contiguous()
 
 
 def test_factor_one_is_unchanged():
-    assert np.array_equal(downscale_seg(make_seg(), 1), make_seg())
+    assert torch.equal(downscale_seg(make_seg(), 1), make_seg())
 
 
 def test_two_halvings_equal_one_quartering():
-    seg = np.random.default_rng(1).integers(0, 11, (16, 16), dtype=np.uint8)
-    assert np.array_equal(downscale_seg(downscale_seg(seg, 2), 2), downscale_seg(seg, 4))
+    seg = random_seg(16, 1)
+    assert torch.equal(downscale_seg(downscale_seg(seg, 2), 2), downscale_seg(seg, 4))
 
 
 @pytest.mark.parametrize("shape, factor", [((5, 5), 2), ((4, 6), 4), ((4, 4), 0)])
 def test_bad_size_or_factor_raises(shape, factor):
     with pytest.raises(ValueError):
-        downscale_seg(np.zeros(shape, dtype=np.uint8), factor)
+        downscale_seg(torch.zeros(shape, dtype=torch.uint8), factor)
 
 
 # --- depth -------------------------------------------------------------
 
 def test_depth_is_the_mean_of_each_block():
-    depth = np.array([[1, 2], [3, 4]], dtype=np.float32)
+    depth = torch.tensor([[1, 2], [3, 4]], dtype=torch.float32)
     assert downscale_depth(depth, 2).tolist() == [[2.5]]
 
 
 def test_constant_depth_stays_constant_and_keeps_float32():
-    out = downscale_depth(np.full((640, 640), 60.0, dtype=np.float32), 2)
+    out = downscale_depth(torch.full((640, 640), 60.0, dtype=torch.float32), 2)
     assert out.shape == (320, 320)
-    assert out.dtype == np.float32
-    assert np.allclose(out, 60.0)
+    assert out.dtype == torch.float32
+    assert torch.allclose(out, torch.full_like(out, 60.0))
 
 
 def test_depth_halving_twice_equals_averaging_4x4_blocks():
-    depth = np.random.default_rng(2).uniform(50, 70, (16, 16)).astype(np.float32)
+    depth = 50 + 20 * torch.rand((16, 16), generator=torch.Generator().manual_seed(2))
     twice = downscale_depth(downscale_depth(depth, 2), 2)
-    assert np.allclose(twice, downscale_depth(depth, 4), atol=1e-5)
+    assert torch.allclose(twice, downscale_depth(depth, 4), atol=1e-5)
 
 
 def test_depth_bad_size_raises():
     with pytest.raises(ValueError):
-        downscale_depth(np.zeros((5, 5), dtype=np.float32), 2)
+        downscale_depth(torch.zeros((5, 5), dtype=torch.float32), 2)
 
 
 # --- normals -----------------------------------------------------------
 
 def unit_normals(h, w, seed=3):
-    rng = np.random.default_rng(seed)
-    n = rng.normal(0, 1, (h, w, 3)).astype(np.float32)
-    return n / np.linalg.norm(n, axis=-1, keepdims=True)
+    n = torch.randn((h, w, 3), generator=torch.Generator().manual_seed(seed))
+    return n / n.norm(dim=-1, keepdim=True)
 
 
 def test_normals_come_out_unit_length_float32():
     out = downscale_normals(unit_normals(64, 64), 2)
     assert out.shape == (32, 32, 3)
-    assert out.dtype == np.float32
-    assert np.allclose(np.linalg.norm(out, axis=-1), 1.0, atol=1e-5)
+    assert out.dtype == torch.float32
+    assert torch.allclose(out.norm(dim=-1), torch.ones(32, 32), atol=1e-5)
 
 
 def test_identical_normals_stay_identical():
-    up = np.zeros((4, 4, 3), dtype=np.float32)
+    up = torch.zeros((4, 4, 3), dtype=torch.float32)
     up[..., 2] = 1.0
     out = downscale_normals(up, 2)
-    assert np.allclose(out, [0, 0, 1])
+    assert torch.allclose(out, torch.tensor([0.0, 0.0, 1.0]).expand_as(out))
 
 
 def test_opposite_normals_average_gracefully():
-    n = np.zeros((2, 2, 3), dtype=np.float32)
+    n = torch.zeros((2, 2, 3), dtype=torch.float32)
     n[0, :, 2] = 1.0   # two vectors up
     n[1, :, 2] = -1.0  # two vectors down: the mean is exactly zero
     out = downscale_normals(n, 2)
-    assert np.isfinite(out).all()
+    assert torch.isfinite(out).all()
 
 
 def test_normals_bad_size_raises():
     with pytest.raises(ValueError):
-        downscale_normals(np.zeros((5, 5, 3), dtype=np.float32), 2)
+        downscale_normals(torch.zeros((5, 5, 3), dtype=torch.float32), 2)
 
 
 def test_upscale_seg_repeats_each_pixel_into_a_block():
-    out = upscale_seg(np.array([[1, 2], [3, 4]], dtype=np.uint8), 2)
+    out = upscale_seg(torch.tensor([[1, 2], [3, 4]], dtype=torch.uint8), 2)
     assert out.tolist() == [[1, 1, 2, 2], [1, 1, 2, 2], [3, 3, 4, 4], [3, 3, 4, 4]]
 
 
 def test_upscale_seg_shape_and_dtype():
-    out = upscale_seg(np.zeros((80, 80), dtype=np.uint8), 8)
+    out = upscale_seg(torch.zeros((80, 80), dtype=torch.uint8), 8)
     assert out.shape == (640, 640)
-    assert out.dtype == np.uint8
+    assert out.dtype == torch.uint8
 
 
 def test_upscale_seg_no_new_class_ids():
-    seg = np.random.default_rng(2).integers(0, 11, (80, 80), dtype=np.uint8)
-    assert np.isin(upscale_seg(seg, 8), seg).all()
+    seg = random_seg(80, 2)
+    assert torch.isin(upscale_seg(seg, 8), seg).all()
 
 
 def test_upscale_then_downscale_round_trips():
-    seg = np.random.default_rng(3).integers(0, 11, (80, 80), dtype=np.uint8)
-    assert np.array_equal(downscale_seg(upscale_seg(seg, 8), 8), seg)
+    seg = random_seg(80, 3)
+    assert torch.equal(downscale_seg(upscale_seg(seg, 8), 8), seg)
 
 
 def test_upscale_seg_factor_one_is_unchanged():
-    assert np.array_equal(upscale_seg(make_seg(), 1), make_seg())
+    assert torch.equal(upscale_seg(make_seg(), 1), make_seg())
 
 
 def test_upscale_seg_bad_factor_raises():

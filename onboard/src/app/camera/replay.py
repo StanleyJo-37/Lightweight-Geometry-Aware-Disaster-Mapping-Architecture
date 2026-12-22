@@ -31,6 +31,6 @@ class ReplayCamera(Camera):
             wait = start + e["offset_s"] / self._speed - clock.monotonic()
             if wait > 0:
                 await asyncio.sleep(wait)
-            image = np.asarray(Image.open(self._dir / e["file"]).convert("RGB"))
+            image = np.array(Image.open(self._dir / e["file"]).convert("RGB"))
             image = torch.from_numpy(image)
             yield Frame(seq=e["seq"], captured_at=clock.now(), image=image)

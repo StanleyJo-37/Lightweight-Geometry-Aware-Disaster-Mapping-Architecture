@@ -2,7 +2,7 @@ import io
 import json
 from datetime import UTC, datetime
 
-import numpy as np
+import torch
 from PIL import Image
 
 from app.camera.types import Frame
@@ -15,7 +15,7 @@ WEIGHTS = {SemanticClass.BUILDING_MAJOR_DAMAGE: 2.0}
 
 
 def make():
-    image = np.zeros((640, 640, 3), dtype=np.uint8)
+    image = torch.zeros((640, 640, 3), dtype=torch.uint8)
     frame = Frame(7, datetime(2026, 12, 19, 10, 0, 17, 500000, tzinfo=UTC), image)
     return frame, FakeInference(seed=0).infer(image)
 
@@ -57,7 +57,7 @@ def test_meta_fields():
 
 def test_score_comes_from_full_resolution_shares():
     frame, result = make()
-    expected = float((result.seg == 4).mean()) * 2.0
+    expected = float((result.seg == 4).float().mean()) * 2.0
     meta = build_packages(frame, result, WEIGHTS)[Quality.LOW].meta
     assert abs(meta["damage"]["score"] - expected) < 1e-5
 

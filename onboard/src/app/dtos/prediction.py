@@ -14,7 +14,7 @@ class DPredictionMeta(BaseModel):
 
 class DPrediction(BaseModel):
     segmentation: torch.Tensor
-    depth: torch.tensor
+    depth: torch.Tensor
     surface_normal: torch.Tensor
 
 

@@ -5,8 +5,8 @@ from asyncio import Queue
 from datetime import datetime, timezone
 
 import httpx
-import numpy as np
 import pytest
+import torch
 
 from app.camera.types import Frame
 from app.config import SenderConfig, StoreAndForwardConfig
@@ -19,7 +19,7 @@ from app.utils.logging import MissionLogger
 
 
 def make_item(seq: int):
-    image = np.zeros((640, 640, 3), dtype=np.uint8)
+    image = torch.zeros((640, 640, 3), dtype=torch.uint8)
     frame = Frame(seq, datetime(2026, 12, 19, 10, 0, seq, tzinfo=timezone.utc), image)
     return frame, build_packages(frame, FakeInference(seed=0).infer(image), {})
 

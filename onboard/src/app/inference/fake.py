@@ -1,6 +1,7 @@
 import zlib
 
 import numpy as np
+import torch
 
 from app.inference.base import MODEL_SIZE, NUM_CLASSES, Inference, InferenceResult
 
@@ -22,8 +23,8 @@ class FakeInference(Inference):
     def __init__(self, seed: int = 0):
         self._seed = seed
 
-    def infer(self, image: np.ndarray) -> InferenceResult:
-        rng = np.random.default_rng([self._seed, zlib.crc32(image.tobytes())])
+    def infer(self, image: torch.Tensor) -> InferenceResult:
+        rng = np.random.default_rng([self._seed, zlib.crc32(image.cpu().numpy().tobytes())])
         n = MODEL_SIZE
 
         # Segmentation: random class ids on a coarse grid, blown up to SEG_SIZE x SEG_SIZE.
@@ -39,4 +40,8 @@ class FakeInference(Inference):
         normals = np.concatenate([tilt, np.ones((n, n, 1))], axis=-1)
         normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
 
-        return InferenceResult(seg=seg, depth=depth, normals=normals.astype(np.float32))
+        return InferenceResult(
+            seg=torch.from_numpy(seg), 
+            depth=torch.from_numpy(depth), 
+            normals=torch.from_numpy(normals.astype(np.float32))
+        )

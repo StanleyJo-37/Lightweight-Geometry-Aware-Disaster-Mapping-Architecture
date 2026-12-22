@@ -1,7 +1,7 @@
 import json
 
-import numpy as np
 import pytest
+import torch
 
 from app.packager.damage import class_shares, damage_score, shares_to_meta
 from app.utils.classes import NUM_CLASSES, SemanticClass
@@ -14,7 +14,7 @@ WEIGHTS = {
 
 def make_seg():
     """4x4 map: 8 pixels of class 0, 4 of class 3, 4 of class 5."""
-    return np.repeat(np.array([0, 3, 5], dtype=np.uint8), [8, 4, 4]).reshape(4, 4)
+    return torch.tensor([0] * 8 + [3] * 4 + [5] * 4, dtype=torch.uint8).reshape(4, 4)
 
 
 def test_shares_for_a_hand_made_map():
@@ -25,15 +25,15 @@ def test_shares_for_a_hand_made_map():
 
 
 def test_shares_have_one_entry_per_class_and_sum_to_one():
-    f = class_shares(np.full((5, 5), 7, dtype=np.uint8))  # only one class
+    f = class_shares(torch.full((5, 5), 7, dtype=torch.uint8))  # only one class
     assert len(f) == NUM_CLASSES
     assert f[7] == 1.0
-    assert f.sum() == pytest.approx(1.0)
+    assert f.sum().item() == pytest.approx(1.0)
 
 
 def test_class_id_out_of_range_is_an_error():
     with pytest.raises(ValueError):
-        class_shares(np.full((2, 2), 11, dtype=np.uint8))
+        class_shares(torch.full((2, 2), 11, dtype=torch.uint8))
 
 
 def test_damage_score():
@@ -42,7 +42,7 @@ def test_damage_score():
 
 
 def test_no_damage_classes_scores_zero():
-    f = class_shares(np.zeros((4, 4), dtype=np.uint8))
+    f = class_shares(torch.zeros((4, 4), dtype=torch.uint8))
     assert damage_score(f, WEIGHTS) == 0.0
     assert damage_score(class_shares(make_seg()), {}) == 0.0
 

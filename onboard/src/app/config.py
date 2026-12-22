@@ -27,7 +27,7 @@ class CameraConfig(SharedBaseConfig):
     replay_speed: float = Field(default=1.0, gt=0)
 
 class InferenceConfig(SharedBaseConfig):
-    backend: Literal["fake", "onnx", "tensorrt"] = "tensorrt"
+    backend: Literal["fake", "onnx", "tensorrt"] = "fake"
     seed: int = 0
     onnx_path: Path = Path("models/model.onnx")
     engine_path: Path = Path("models/model.engine")

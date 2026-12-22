@@ -1,26 +1,28 @@
-import numpy as np
+import torch
 
 from app.utils.classes import NUM_CLASSES, SemanticClass, class_id
 
 
-def class_shares(seg: np.ndarray) -> np.ndarray:
+def class_shares(seg: torch.Tensor) -> torch.Tensor:
     """Share of the pixels that belong to each class.
 
-    Returns an array of NUM_CLASSES floats indexed by class id (so [3] is the
+    Returns a CPU tensor of NUM_CLASSES floats indexed by class id (so [3] is the
     share of class 3). The shares add up to 1. Call this on the full
     resolution map, before any downscaling.
     """
-    if seg.max() >= NUM_CLASSES:
-        raise ValueError(f"segmentation has class id {seg.max()}, max is {NUM_CLASSES - 1}")
-    return np.bincount(seg.ravel(), minlength=NUM_CLASSES) / seg.size
+    highest = int(seg.max())
+    if highest >= NUM_CLASSES:
+        raise ValueError(f"segmentation has class id {highest}, max is {NUM_CLASSES - 1}")
+    counts = torch.bincount(seg.flatten(), minlength=NUM_CLASSES).cpu()
+    return counts.double() / seg.numel()
 
 
-def damage_score(shares: np.ndarray, weights: dict[SemanticClass, float]) -> float:
+def damage_score(shares: torch.Tensor, weights: dict[SemanticClass, float]) -> float:
     """Weighted sum of the shares of the classes listed in `weights`."""
     return float(sum(w * shares[class_id(cls)] for cls, w in weights.items()))
 
 
-def shares_to_meta(shares: np.ndarray, decimals: int = 4) -> dict[str, float]:
+def shares_to_meta(shares: torch.Tensor, decimals: int = 4) -> dict[str, float]:
     """The `class_share` field of the uplink meta: {"class id": share}.
 
     Keys are ids as strings (JSON object keys are strings). Classes whose

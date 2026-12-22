@@ -1,8 +1,8 @@
 import threading
 from datetime import datetime, timezone
 
-import numpy as np
 import pytest
+import torch
 
 from app.camera.types import Frame
 from app.inference.fake import FakeInference
@@ -11,7 +11,7 @@ from app.sender.queue import DiskQueue
 
 
 def make_package(seq: int):
-    image = np.zeros((640, 640, 3), dtype=np.uint8)
+    image = torch.zeros((640, 640, 3), dtype=torch.uint8)
     frame = Frame(seq, datetime(2026, 12, 19, 10, 0, seq, tzinfo=timezone.utc), image)
     return build_packages(frame, FakeInference(seed=0).infer(image), {})[Quality.HIGH]
 
