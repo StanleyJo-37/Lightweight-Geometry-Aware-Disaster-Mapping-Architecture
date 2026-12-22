@@ -105,13 +105,65 @@ class MissionLogger:
         )
 
     def level_change(
-        self, old: str, new: str, reason: str, quick_len: int, held_s: float
+        self, old: str, new: str, reason: str,
+        estimate_bps: float | None, oldest_wait_s: float | None,
     ) -> None:
-        """The quality policy moved the level. `reason`: backlog (link too slow)
-        or empty (link has room), which had held for `held_s` seconds."""
+        """The quality policy moved the level. `reason`: no_fit (the level does
+        not fit the measured speed), wait_2s (a new frame waited too long) or
+        fits_up (the next level up fits). `estimate_bps` is the speed estimate
+        at that moment (None before the first measurement)."""
         self._write(
             "level_change", old=old, new=new, reason=reason,
-            quick_len=quick_len, held_s=round(held_s, 3),
+            estimate_bps=None if estimate_bps is None else round(estimate_bps),
+            oldest_wait_s=None if oldest_wait_s is None else round(oldest_wait_s, 3),
+        )
+
+    def frame_started(
+        self, seq: int, queued_at: str, started_at: str, wait_s: float, level: str
+    ) -> None:
+        """A new frame starts its first send, at `level`, after waiting `wait_s`."""
+        self._write(
+            "frame_started", seq=seq, queued_at=queued_at, started_at=started_at,
+            wait_s=round(wait_s, 3), level=level,
+        )
+
+    def upload_start(self, seq: int, quality: str, kind: str, bytes: int) -> None:
+        self._write("upload_start", seq=seq, quality=quality, kind=kind, bytes=bytes)
+
+    def upload_resumed(
+        self, seq: int, quality: str, kind: str, bytes: int, offset: int
+    ) -> None:
+        """An upload that was paused, interrupted or failed continues from `offset`."""
+        self._write(
+            "upload_resumed", seq=seq, quality=quality, kind=kind, bytes=bytes, offset=offset
+        )
+
+    def upload_paused(
+        self, seq: int, quality: str, kind: str, bytes: int, offset: int
+    ) -> None:
+        """An upgrade made way for a new frame. It keeps `offset`."""
+        self._write(
+            "upload_paused", seq=seq, quality=quality, kind=kind, bytes=bytes, offset=offset
+        )
+
+    def upload_interrupted(
+        self, seq: int, quality: str, kind: str, bytes: int, offset: int, kept: bool
+    ) -> None:
+        """A new frame's send was stopped by a step down. `kept`: the partial
+        upload stays for later (high), otherwise it was discarded."""
+        self._write(
+            "upload_interrupted", seq=seq, quality=quality, kind=kind, bytes=bytes,
+            offset=offset, kept=kept,
+        )
+
+    def upload_complete(
+        self, seq: int, quality: str, kind: str, bytes: int, active_s: float
+    ) -> None:
+        """`active_s` counts only time spent sending, not paused time."""
+        self._write(
+            "upload_complete", seq=seq, quality=quality, kind=kind, bytes=bytes,
+            active_s=round(active_s, 3),
+            speed_bps=round(bytes * 8 / active_s) if active_s > 0 else None,
         )
 
     def drain_timeout(self, remaining: int) -> None:

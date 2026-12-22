@@ -1,6 +1,5 @@
 import asyncio
 import json
-import re
 import time
 from asyncio import Queue
 from datetime import datetime, timezone
@@ -8,9 +7,15 @@ from datetime import datetime, timezone
 import httpx
 import pytest
 import torch
+from fakegs import FakeGS, start_meta
 
 from app.camera.types import Frame
-from app.config import AdaptiveQualityConfig, SenderConfig, StoreAndForwardConfig
+from app.config import (
+    AdaptiveQualityConfig,
+    DamageFirstConfig,
+    SenderConfig,
+    StoreAndForwardConfig,
+)
 from app.inference.fake import FakeInference
 from app.packager.package import Quality, build_packages
 from app.sender.queue import DiskQueue
@@ -26,8 +31,8 @@ def make_item(seq: int):
 
 
 def read_meta(request: httpx.Request) -> dict:
-    body = request.read()
-    return json.loads(re.search(rb'name="meta"\r\n\r\n(.*?)\r\n--', body, re.S).group(1))
+    """The package identity of one upload attempt (its start request)."""
+    return start_meta(request)
 
 
 def ack_for(request: httpx.Request) -> httpx.Response:
@@ -43,21 +48,33 @@ def refuse(request: httpx.Request):
     raise httpx.ConnectError("down", request=request)
 
 
-async def run_sender(tmp_path, handler, n=3, mission_id="m1", level=Quality.HIGH, **cfg):
+async def run_sender(
+    tmp_path, handler=None, n=3, mission_id="m1", level=Quality.HIGH, chunk_bytes=16384,
+    hook=None, inp=None, on_sender=None, **cfg
+):
     """Runs a StoredSender over n frames, starting at `level`. Returns (sender, events)."""
     cfg = SenderConfig(
         store_and_forward=StoreAndForwardConfig(enabled=True, queue_dir=tmp_path / "queue"),
         retry_delay_s=0.01,
         **cfg,
     )
-    uplink = Uplink("http://gs/uplink", transport=httpx.MockTransport(handler))
+    gs = FakeGS(hook)
+    uplink = Uplink(
+        "http://gs/uplink",
+        transport=httpx.MockTransport(gs.per_attempt(handler or ack_for)),
+        chunk_bytes=chunk_bytes,
+    )
     log = MissionLogger(tmp_path / "m.jsonl").open()
     sender = StoredSender(cfg, uplink, mission_id, log)
+    sender.gs = gs
     sender._policy.level = level
-    inp: Queue = Queue()
-    for seq in range(n):
-        await inp.put(make_item(seq))
-    await inp.put(None)
+    if on_sender:
+        on_sender(sender)
+    if inp is None:  # otherwise the caller feeds the queue, and ends it with None
+        inp = Queue()
+        for seq in range(n):
+            await inp.put(make_item(seq))
+        await inp.put(None)
     await asyncio.wait_for(sender.run(inp), timeout=10)
     log.close()
     await uplink.aclose()
@@ -86,7 +103,9 @@ async def test_every_frame_is_queued_then_acked_and_the_queue_is_empty(tmp_path)
 
 async def test_queued_is_logged_before_the_ack_of_the_same_frame(tmp_path):
     _, events = await run_sender(tmp_path, ack_for, n=1)
-    assert names(events) == ["queued", "send_attempt", "ack"]
+    assert names(events) == [
+        "queued", "frame_started", "upload_start", "send_attempt", "ack", "upload_complete",
+    ]
     queued = next(e for e in events if e["event"] == "queued")
     assert queued["quality"] == "high" and queued["kind"] == "quick"
 
@@ -250,74 +269,84 @@ async def test_queue_stats_stop_when_the_sender_finishes(tmp_path):
 
 # --- adaptive quality ---------------------------------------------------
 
-# Fast timings, but long enough for the first send to start before the level drops.
-# The long step up keeps the level down after that.
+# Fast timings. The huge step-up threshold keeps the level down once it dropped.
 ADAPTIVE = AdaptiveQualityConfig(
-    enabled=True, tick_s=0.01, step_down_after_s=0.3, step_up_after_s=60
+    enabled=True, tick_s=0.01, step_down_wait_s=0.3, step_up_min_frames=1000
 )
 
 
-async def slow_first_send(request: httpx.Request) -> httpx.Response:
-    """A link where a new frame sent at high takes 1 s."""
-    meta = read_meta(request)
-    if (meta["quality"], meta["kind"]) == ("high", "quick"):
-        await asyncio.sleep(1.0)
-    return ack_for(request)
+def slow_first_start():
+    """A handler where the first new frame sent at high takes 1 s to get going."""
+    state = {"slow": True}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        meta = read_meta(request)
+        if state["slow"] and (meta["quality"], meta["kind"]) == ("high", "quick"):
+            state["slow"] = False
+            await asyncio.sleep(1.0)
+        return ack_for(request)
+
+    return handler
 
 
 def acks(events) -> list[tuple]:
     return [(e["seq"], e["quality"], e["kind"]) for e in events if e["event"] == "ack"]
 
 
-async def test_a_backlog_lowers_the_quality_and_upgrades_follow(tmp_path):
-    _, events = await run_sender(tmp_path, slow_first_send, n=4, adaptive_quality=ADAPTIVE)
-    changes = [e for e in events if e["event"] == "level_change"]
+def of(events, name) -> list[dict]:
+    return [e for e in events if e["event"] == name]
+
+
+async def test_a_long_wait_lowers_the_quality_and_upgrades_follow(tmp_path):
+    _, events = await run_sender(tmp_path, slow_first_start(), n=4, adaptive_quality=ADAPTIVE)
+    changes = of(events, "level_change")
     assert [(c["old"], c["new"], c["reason"]) for c in changes] == [
-        ("high", "medium", "backlog"), ("medium", "low", "backlog"),
+        ("high", "medium", "wait_2s"), ("medium", "low", "wait_2s"),
     ]
-    assert acks(events) == [
-        (0, "high", "quick"),  # already being sent when the level dropped
-        (1, "low", "quick"), (2, "low", "quick"), (3, "low", "quick"),
-        (1, "high", "upgrade"), (2, "high", "upgrade"), (3, "high", "upgrade"),
+    assert all(c["oldest_wait_s"] >= 0.3 and c["estimate_bps"] is None for c in changes)
+    # Frame 0 was stuck at high when the level dropped: its send is interrupted
+    # (the high partial is kept as its upgrade) and it goes out again at low.
+    interrupted = of(events, "upload_interrupted")
+    assert [(e["seq"], e["quality"], e["kept"]) for e in interrupted] == [(0, "high", True)]
+    quick = [a for a in acks(events) if a[2] == "quick"]
+    assert quick == [(s, "low", "quick") for s in range(4)]
+    assert sorted(a for a in acks(events) if a[2] == "upgrade") == [
+        (s, "high", "upgrade") for s in range(4)
     ]
     assert packages_left(tmp_path) == []
 
 
-async def test_flag_off_sends_everything_high_even_with_a_backlog(tmp_path):
-    _, events = await run_sender(tmp_path, slow_first_send, n=2)
+async def test_flag_off_sends_everything_high_even_with_a_long_wait(tmp_path):
+    _, events = await run_sender(tmp_path, slow_first_start(), n=2)
     assert acks(events) == [(s, "high", "quick") for s in range(2)]
     assert "level_change" not in names(events)
 
 
-async def test_an_empty_queue_raises_the_quality_again(tmp_path):
-    async def slow_upgrade(request):
-        if read_meta(request)["kind"] == "upgrade":
-            await asyncio.sleep(1.0)  # keeps the run alive while no new frame waits
-        return ack_for(request)
-
-    cfg = AdaptiveQualityConfig(enabled=True, tick_s=0.01, step_up_after_s=0.3)
+async def test_a_fast_link_steps_up_after_enough_frames_one_level_at_a_time(tmp_path):
+    cfg = AdaptiveQualityConfig(enabled=True, tick_s=0.01, step_up_min_frames=4)
     _, events = await run_sender(
-        tmp_path, slow_upgrade, n=1, level=Quality.MEDIUM, adaptive_quality=cfg
+        tmp_path, n=6, level=Quality.MEDIUM, adaptive_quality=cfg
     )
-    change = next(e for e in events if e["event"] == "level_change")
-    assert (change["old"], change["new"], change["reason"]) == ("medium", "high", "empty")
+    changes = of(events, "level_change")
+    assert [(c["old"], c["new"], c["reason"]) for c in changes] == [("medium", "high", "fits_up")]
+    assert changes[0]["estimate_bps"] > 0
+    quick = [a for a in acks(events) if a[2] == "quick"]
+    assert quick == [(s, "medium", "quick") for s in range(4)] + [(s, "high", "quick") for s in (4, 5)]
+    assert sorted(a for a in acks(events) if a[2] == "upgrade") == [
+        (s, "high", "upgrade") for s in range(4)
+    ]
 
 
-async def test_a_level_change_during_a_send_does_not_lose_the_high_version(tmp_path, monkeypatch):
-    policies = []
-    original = StoredSender.__init__
-
-    def spy(self, *args, **kwargs):
-        original(self, *args, **kwargs)
-        policies.append(self._policy)
-
-    monkeypatch.setattr(StoredSender, "__init__", spy)
+async def test_a_level_change_during_a_send_does_not_lose_the_high_version(tmp_path):
+    box = []
 
     def handler(request):
-        policies[0].level = Quality.HIGH  # the link recovered while medium was in flight
+        box[0]._policy.level = Quality.HIGH  # the link recovered while medium was in flight
         return ack_for(request)
 
-    _, events = await run_sender(tmp_path, handler, n=1, level=Quality.MEDIUM)
+    _, events = await run_sender(
+        tmp_path, handler, n=1, level=Quality.MEDIUM, on_sender=box.append
+    )
     assert acks(events) == [(0, "medium", "quick"), (0, "high", "upgrade")]
 
 
@@ -341,5 +370,128 @@ async def test_upgrades_left_by_an_earlier_run_are_sent_even_with_the_flag_off(t
     old.put(make_item(7)[1], "old-mission")
     old.promote_to_upgrade(old.next("quick"))
     old.close()
-    _, events = await run_sender(tmp_path, ack_for, n=0)
+    _, events = await run_sender(tmp_path, n=0)
     assert acks(events) == [(7, "high", "upgrade")]
+
+
+async def test_a_failed_chunk_resumes_from_where_it_got_to(tmp_path):
+    state = {"puts": 0}
+
+    def hook(request):
+        if request.method == "PUT":
+            state["puts"] += 1
+            if state["puts"] == 3:
+                raise httpx.ReadTimeout("no progress", request=request)
+
+    sender, events = await run_sender(tmp_path, n=1, chunk_bytes=2048, hook=hook)
+    assert [e["reason"] for e in of(events, "send_failed")] == ["ReadTimeout"]
+    resumed = of(events, "upload_resumed")
+    assert [(e["seq"], e["quality"], e["offset"]) for e in resumed] == [(0, "high", 2 * 2048)]
+    offsets = [o for _, o, _ in sender.gs.chunks]
+    assert offsets.count(0) == 1 and (0, "high") in sender.gs.stored  # nothing sent twice
+
+
+async def test_an_upgrade_pauses_for_a_new_frame_and_resumes_from_the_same_offset(tmp_path):
+    old = DiskQueue(tmp_path / "queue")
+    old.put(make_item(7)[1], "old-mission")
+    old.promote_to_upgrade(old.next("quick"))
+    old.close()
+
+    inp: Queue = Queue()
+    state = {"puts": 0}
+
+    def hook(request):
+        if request.method == "PUT":
+            state["puts"] += 1
+            if state["puts"] == 3:  # a new frame arrives while the upgrade is running
+                inp.put_nowait(make_item(0))
+                inp.put_nowait(None)
+
+    sender, events = await run_sender(tmp_path, chunk_bytes=2048, hook=hook, inp=inp)
+    paused = of(events, "upload_paused")
+    assert [(e["seq"], e["kind"]) for e in paused] == [(7, "upgrade")]
+    resumed = of(events, "upload_resumed")
+    assert [(e["seq"], e["offset"]) for e in resumed] == [(7, paused[0]["offset"])]
+    assert paused[0]["offset"] >= 3 * 2048
+    # The new frame went first; the upgrade finished afterwards without resending anything.
+    assert acks(events) == [(0, "high", "quick"), (7, "high", "upgrade")]
+    upgrade_offsets = [o for uid, o, _ in sender.gs.chunks if uid == "old-mission.7.high"]
+    assert upgrade_offsets == sorted(set(upgrade_offsets))
+    assert packages_left(tmp_path, "old-mission") == []
+
+
+async def test_a_step_down_keeps_the_high_partial_as_the_frames_upgrade(tmp_path):
+    box, state = [], {"puts": 0}
+
+    def hook(request):
+        if request.method == "PUT":
+            state["puts"] += 1
+            if state["puts"] == 3:
+                box[0]._policy.level = Quality.MEDIUM  # the policy stepped down
+
+    sender, events = await run_sender(
+        tmp_path, n=1, chunk_bytes=2048, hook=hook, on_sender=box.append
+    )
+    interrupted = of(events, "upload_interrupted")
+    assert [(e["quality"], e["kept"]) for e in interrupted] == [("high", True)]
+    assert acks(events) == [(0, "medium", "quick"), (0, "high", "upgrade")]
+    resumed = of(events, "upload_resumed")
+    assert [(e["quality"], e["kind"], e["offset"]) for e in resumed] == [
+        ("high", "upgrade", interrupted[0]["offset"])
+    ]
+    high = [o for uid, o, _ in sender.gs.chunks if uid == "m1.0.high"]
+    assert high == sorted(set(high))  # the upgrade did not resend the partial's bytes
+
+
+async def test_a_step_down_from_medium_to_low_discards_the_medium_partial(tmp_path):
+    box, state = [], {"puts": 0}
+
+    def hook(request):
+        if request.method == "PUT":
+            state["puts"] += 1
+            if state["puts"] == 2:
+                box[0]._policy.level = Quality.LOW
+
+    sender, events = await run_sender(
+        tmp_path, n=1, level=Quality.MEDIUM, chunk_bytes=2048, hook=hook, on_sender=box.append
+    )
+    assert [(e["quality"], e["kept"]) for e in of(events, "upload_interrupted")] == [("medium", False)]
+    assert acks(events) == [(0, "low", "quick"), (0, "high", "upgrade")]
+    assert (0, "medium") not in sender.gs.stored
+    assert of(events, "upload_resumed") == []  # the high upgrade started from zero
+
+
+async def test_frame_started_logs_the_wait_and_the_level(tmp_path):
+    _, events = await run_sender(tmp_path, n=2, level=Quality.MEDIUM)
+    started = of(events, "frame_started")
+    assert [(e["seq"], e["level"]) for e in started] == [(0, "medium"), (1, "medium")]
+    assert all(e["wait_s"] >= 0 and e["queued_at"].endswith("Z") for e in started)
+
+
+async def test_upload_complete_logs_bytes_active_time_and_speed(tmp_path):
+    _, events = await run_sender(tmp_path, n=1)
+    done = of(events, "upload_complete")[0]
+    assert done["bytes"] > 0 and done["active_s"] > 0 and done["speed_bps"] > 0
+
+
+# --- damage first -------------------------------------------------------
+
+@pytest.mark.parametrize("enabled, expected", [(True, [2, 3, 1]), (False, [1, 2, 3])])
+async def test_a_backlog_goes_out_most_damaged_first_only_when_enabled(
+    tmp_path, enabled, expected
+):
+    # Frames an earlier run left behind: a backlog that is there from the start.
+    old = DiskQueue(tmp_path / "queue")
+    for seq, score in [(1, 0.1), (2, 0.9), (3, 0.5)]:
+        packages = make_item(seq)[1]
+        for package in packages.values():
+            package.meta["damage"] = {**package.meta["damage"], "score": score}
+        old.put(packages, "m1")
+    old.close()
+    _, events = await run_sender(
+        tmp_path, ack_for, n=0, level=Quality.LOW,
+        damage_first=DamageFirstConfig(enabled=enabled),
+    )
+    assert acks(events) == [(s, "low", "quick") for s in expected] + [
+        (s, "high", "upgrade") for s in expected
+    ]

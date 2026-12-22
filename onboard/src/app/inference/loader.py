@@ -1,11 +1,10 @@
 from types import SimpleNamespace
 
 import torch
-from peft import LoraConfig, get_peft_model
 
 from .components.model import TriheadSegmentationModel
 from .constants import NUM_CLASSES, TASK_CONFIG
-from .types import DeviceType, AblationStudyType, ckpt
+from .types import DeviceType, AblationStudyType
 
 
 

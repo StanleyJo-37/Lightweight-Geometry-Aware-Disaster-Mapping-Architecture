@@ -120,17 +120,21 @@ class DiskQueue:
                 ),
             )
 
-    def next(self, kind: str) -> Entry | None:
-        """The oldest frame waiting in lane `kind` ("quick" or "upgrade"), or None.
+    def next(self, kind: str, by_damage: bool = False) -> Entry | None:
+        """The next frame to send from lane `kind` ("quick" or "upgrade"), or None.
+
+        The oldest one, or with `by_damage` the one with the highest damage
+        score (the oldest of those if several are equal).
 
         Only looks: it does not mark the frame as in flight (mark_inflight
         does that) and does not read its files.
         """
+        order = "damage_score DESC, rowid" if by_damage else "rowid"
         with self._lock:
             row = self._db.execute(
                 "SELECT mission_id, frame_seq, kind, damage_score, bytes "
                 "FROM queue WHERE state = 'pending' AND kind = ? "
-                "ORDER BY rowid LIMIT 1",
+                f"ORDER BY {order} LIMIT 1",
                 (kind,),
             ).fetchone()
         return Entry(*row) if row else None

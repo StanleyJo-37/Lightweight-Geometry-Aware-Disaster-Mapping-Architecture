@@ -1,4 +1,5 @@
 import threading
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import pytest
@@ -268,3 +269,36 @@ def test_acking_an_upgrade_removes_the_whole_frame(queue, packages):
     queue.mark_acked(queue.next("upgrade"))
     assert queue.count() == 0
     assert not queue.to_folder("m1", 0).exists()
+
+
+# --- damage first -------------------------------------------------------
+
+def with_score(levels, score):
+    """The same frame with another damage score."""
+    return {
+        q: replace(p, meta={**p.meta, "damage": {**p.meta["damage"], "score": score}})
+        for q, p in levels.items()
+    }
+
+
+def drain_order(queue, kind, by_damage):
+    order = []
+    while entry := queue.next(kind, by_damage):
+        order.append(entry.frame_seq)
+        queue.mark_acked(entry)
+    return order
+
+
+@pytest.mark.parametrize("scores, by_damage, expected", [
+    ([0.1, 0.3, 0.2], True, [1, 2, 0]),
+    ([0.1, 0.3, 0.2], False, [0, 1, 2]),
+    ([0.2, 0.2, 0.2], True, [0, 1, 2]),  # equal: oldest first
+])
+@pytest.mark.parametrize("kind", ["quick", "upgrade"])
+def test_order_within_a_lane(queue, packages, kind, scores, by_damage, expected):
+    for levels, score in zip(packages, scores):
+        queue.put(with_score(levels, score), "m1")
+    if kind == "upgrade":
+        for _ in packages:
+            send_low(queue)
+    assert drain_order(queue, kind, by_damage) == expected

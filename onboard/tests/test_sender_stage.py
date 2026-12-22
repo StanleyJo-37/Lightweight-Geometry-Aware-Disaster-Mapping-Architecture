@@ -1,12 +1,12 @@
 import asyncio
 import json
-import re
 from asyncio import Queue
 from datetime import datetime, timezone
 
 import httpx
 import pytest
 import torch
+from fakegs import FakeGS, start_meta
 
 from app.camera.types import Frame
 from app.config import SenderConfig
@@ -29,15 +29,17 @@ def items():
     return [make_item(s) for s in range(3)]
 
 
-def parse(request: httpx.Request) -> tuple[dict, set[str]]:
-    """The meta dict and the names of the file parts in a multipart request."""
-    body = request.read()
-    meta = re.search(rb'name="meta"\r\n\r\n(.*?)\r\n--', body, re.S).group(1)
-    return json.loads(meta), set(re.findall(rb'name="(seg|depth|normals)"', body))
+def parse(request: httpx.Request) -> tuple[dict, None]:
+    """The package identity of one upload attempt (its start request)."""
+    return start_meta(request), None
 
 
-async def run_stage(tmp_path, items, handler):
-    uplink = Uplink("http://gs/uplink", transport=httpx.MockTransport(handler))
+async def run_stage(tmp_path, items, handler=None, gs=None):
+    gs = gs or FakeGS()
+    uplink = Uplink(
+        "http://gs/uplink",
+        transport=httpx.MockTransport(gs.per_attempt(handler or ack_for)),
+    )
     log = MissionLogger(tmp_path / "m.jsonl").open()
     q: Queue = Queue()
     for item in items:
@@ -72,16 +74,11 @@ async def test_success_logs_attempt_then_ack_for_each_frame(tmp_path, items):
 
 
 async def test_sends_only_the_high_package_in_order_with_full_meta(tmp_path, items):
-    seen = []
-
-    def handler(request):
-        seen.append(parse(request))
-        return ack_for(request)
-
-    await run_stage(tmp_path, items, handler)
-    assert [m["frame_seq"] for m, _ in seen] == [0, 1, 2]
-    for meta, files in seen:
-        assert files == {b"seg", b"depth", b"normals"}
+    gs = FakeGS()
+    await run_stage(tmp_path, items, gs=gs)
+    assert list(gs.stored) == [(0, "high"), (1, "high"), (2, "high")]
+    for (seq, _), meta in gs.stored.items():
+        assert gs.stored_files[(seq, "high")] == {"seg", "depth", "normals"}
         assert meta["quality"] == "high"
         assert meta["mission_id"] == "m1"
         assert meta["kind"] == "quick"
@@ -120,10 +117,13 @@ async def test_one_failure_does_not_stop_later_frames(tmp_path, items):
 
 
 async def test_a_wrong_ack_counts_as_failed(tmp_path, items):
-    def handler(request):
-        return httpx.Response(200, json={"ok": True, "frame_seq": 99, "quality": "high"})
+    def wrong_ack(request):
+        if request.method == "PUT":
+            return httpx.Response(
+                200, json={"complete": True, "ok": True, "frame_seq": 99, "quality": "high"}
+            )
 
-    events = await run_stage(tmp_path, items[:1], handler)
+    events = await run_stage(tmp_path, items[:1], gs=FakeGS(wrong_ack))
     assert [e["event"] for e in events] == ["send_attempt", "send_failed", "frame_lost"]
 
 

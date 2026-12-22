@@ -14,7 +14,11 @@ class SharedBaseConfig(BaseModel):
 
 class UplinkConfig(SharedBaseConfig):
     url: str = "http://localhost:9000/uplink"
+    # An upload fails when no chunk is confirmed for this long (not when it
+    # takes long overall), so a slow but moving upload never times out.
     timeout_s: float = 10.0
+    # Reserved: chunks are sent one at a time for now (see Uplink.upload).
+    max_in_flight_bytes: int = Field(default=262144, ge=1)
 
 class LogConfig(SharedBaseConfig):
     dir: Path = Path("missions")
@@ -50,10 +54,14 @@ class StoreAndForwardConfig(SharedBaseConfig):
     
 class AdaptiveQualityConfig(SharedBaseConfig):
     enabled: bool = False
-    backlog_frames_high: int = Field(default=2, ge=1)
-    step_down_after_s: float = Field(default=2.0, gt=0)
-    step_up_after_s: float = Field(default=5.0, gt=0)
-    tick_s: float = Field(default=0.25, gt=0)
+    start_level: Literal["high", "medium", "low"] = "high"
+    frame_interval_s: float = Field(default=0.5, gt=0)  # 2 fps
+    speed_window: int = Field(default=20, ge=1)  # speeds in the harmonic mean
+    size_window: int = Field(default=20, ge=1)  # sizes in the per-level average
+    margin: float = Field(default=0.85, gt=0, le=1)  # FESTIVE
+    step_down_wait_s: float = Field(default=2.0, gt=0)  # backup: oldest new frame waited this long
+    step_up_min_frames: int = Field(default=4, ge=1)  # new frames sent at a level before stepping up
+    tick_s: float = Field(default=0.25, gt=0)  # fallback evaluation period
 
 class DamageFirstConfig(SharedBaseConfig):
     enabled: bool = False
