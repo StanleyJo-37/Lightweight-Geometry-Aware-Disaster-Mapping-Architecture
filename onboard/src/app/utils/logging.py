@@ -170,6 +170,12 @@ class MissionLogger:
             speed_bps=round(bytes * 8 / active_s) if active_s > 0 else None,
         )
 
+    def transport(self, protocol: str, subflows: int | None, fallback: bool) -> None:
+        """The uplink connection changed: `protocol` is mptcp or tcp, `subflows` the
+        number of MPTCP paths in use, `fallback` an MPTCP socket forced down to one
+        plain TCP path by the peer."""
+        self._write("transport", protocol=protocol, subflows=subflows, fallback=fallback)
+
     def drain_timeout(self, remaining: int) -> None:
         """The end-of-mission wait ran out with packages still queued on disk."""
         self._write("drain_timeout", remaining=remaining)

@@ -66,9 +66,15 @@ class StoredSender(Sender):
             intake_done.set()
 
     async def _report_stats(self) -> None:
-        """Log queue_stats every `stats_interval_s`, until cancelled."""
+        """Log queue_stats every `stats_interval_s`, until cancelled. With MPTCP
+        also logs the connection whenever its protocol or subflow count changes."""
+        last = None
         while True:
             await self._log_stats()
+            status = self._uplink.transport_status()
+            if status is not None and status != last:
+                self._log.transport(status.protocol, status.subflows, status.fallback)
+                last = status
             await asyncio.sleep(self._cfg.stats_interval_s)
 
     async def _log_stats(self) -> None:

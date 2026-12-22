@@ -160,7 +160,11 @@ async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -
     camera = build_camera(settings.camera)
     telemetry = build_telemetry(settings.telemetry, settings.camera)
     model = build_inference(settings.inference)
-    uplink = Uplink(settings.uplink.url, settings.uplink.timeout_s)
+    uplink = Uplink(
+        settings.uplink.url,
+        settings.uplink.timeout_s,
+        mptcp=settings.sender.multipath_tcp.enabled,
+    )
     sender = build_sender(settings.sender, mission_id, uplink, log)
 
     # First signal: stop the camera and let the pipeline drain.

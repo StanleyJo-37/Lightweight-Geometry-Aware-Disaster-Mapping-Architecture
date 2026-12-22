@@ -21,6 +21,7 @@ from dataclasses import dataclass
 import httpx
 
 from app.packager.package import Package
+from app.sender.mptcp import MptcpStatus, MptcpTransport
 from app.utils import clock
 
 
@@ -55,11 +56,16 @@ class Uplink:
         timeout_s: float = 10.0,
         transport: httpx.AsyncBaseTransport | None = None,
         chunk_bytes: int = CHUNK_BYTES,
+        mptcp: bool = False,
     ):
         self._url = url.rstrip("/")
         self._chunk_bytes = chunk_bytes
         # One client for the whole mission, so the connection is kept alive.
-        # `transport` is the seam for tests (and, later, the MPTCP backend).
+        # `transport` is the seam for tests. `mptcp` opens the connection with
+        # Linux kernel MPTCP (see sender/mptcp.py) unless a transport is given.
+        self._mptcp = None
+        if mptcp and transport is None:
+            transport = self._mptcp = MptcpTransport()
         # With one request at a time, this timeout is the "no progress" timeout:
         # each chunk must be confirmed within timeout_s.
         self._client = httpx.AsyncClient(
@@ -149,6 +155,10 @@ class Uplink:
         ):
             raise httpx.HTTPError(f"unexpected ack: {ack}")
         return ack
+
+    def transport_status(self) -> MptcpStatus | None:
+        """Protocol and subflow count of the uplink connection (MPTCP only)."""
+        return self._mptcp.backend.status() if self._mptcp else None
 
     async def aclose(self) -> None:
         await self._client.aclose()
