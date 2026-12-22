@@ -14,9 +14,49 @@ services:
       - XAUTHORITY=/tmp/px4.xauth
       - QT_QPA_PLATFORM=xcb
       - LIBGL_ALWAYS_SOFTWARE=1
+      # Programs only see each other's topics inside the same partition.
+      - GZ_PARTITION=${GZ_PARTITION:-drone}
       # - HEADLESS=1
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:ro
       - /tmp/px4.xauth:/tmp/px4.xauth:ro
     ipc: host
+    network_mode: host
+
+  # Receives the packages the drone sends. Same host network as the others, so
+  # the drone reaches it at localhost:9000.
+  ground-station:
+    build: ../ground-station
+    container_name: ground-station
+    restart: unless-stopped
+    environment:
+      - GS_PORT=9000
+      # - GS_MPTCP=true  # listen with Multipath TCP (S5)
+    volumes:
+      - ./data/ground-station:/data
+    network_mode: host
+
+  # The drone app: Gazebo camera and PX4 telemetry in, packages out.
+  # `docker compose up --build` starts all three. Resilient mechanisms are off
+  # unless you turn them on with the DRONE_SENDER__* variables (src/app/config.py).
+  # cap_add NET_ADMIN is for the netem and MPTCP scripts run inside this container.
+  drone-app:
+    build: ../onboard
+    container_name: drone-app
+    restart: "no"
+    depends_on:
+      - px4-gazebo
+      - ground-station
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - GZ_PARTITION=${GZ_PARTITION:-drone}
+      - DRONE_CAMERA__BACKEND=gazebo
+      # Default topic is for x500_mono_cam_down in baylands; see `gz topic -l`.
+      # - DRONE_CAMERA__GAZEBO_TOPIC=/world/baylands/model/x500_mono_cam_down_0/link/camera_link/sensor/camera/image
+      - DRONE_TELEMETRY__BACKEND=mavsdk
+      - DRONE_UPLINK__URL=http://localhost:9000/uplink
+    volumes:
+      - ./data/missions:/app/missions
+      - ./data/queue:/app/queue
     network_mode: host

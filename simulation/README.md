@@ -2,6 +2,18 @@
 
 Tools for the experiment runs (spec section 9).
 
+## Running the whole simulation
+
+```bash
+docker compose up --build        # PX4 + Gazebo, ground station, drone app
+```
+
+All three run on the host network. The drone app reads the Gazebo camera and
+PX4 telemetry and sends to the ground station on `localhost:9000`. Packages and
+logs land in `simulation/data/` (ignored by git). The sim and the drone app
+must share a `GZ_PARTITION` (default `drone`, set with `GZ_PARTITION=...`),
+or the app sees no camera topics. Check with `gz topic -l` inside the sim.
+
 ## netem: network faults
 
 One fault per run, applied with `tc netem` to the drone's Wi-Fi interface. In
