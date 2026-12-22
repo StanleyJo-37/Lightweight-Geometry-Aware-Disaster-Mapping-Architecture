@@ -1,0 +1,14 @@
+.venv
+.git
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+# Secrets and local state stay out of the image
+.env
+.env.*
+missions
+queue
+recordings
+models
+tests
