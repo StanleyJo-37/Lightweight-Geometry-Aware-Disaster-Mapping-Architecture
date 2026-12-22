@@ -1,6 +1,7 @@
 import asyncio
 import json
 import re
+import time
 from asyncio import Queue
 from datetime import datetime, timezone
 
@@ -9,9 +10,9 @@ import pytest
 import torch
 
 from app.camera.types import Frame
-from app.config import SenderConfig, StoreAndForwardConfig
+from app.config import AdaptiveQualityConfig, SenderConfig, StoreAndForwardConfig
 from app.inference.fake import FakeInference
-from app.packager.package import build_packages
+from app.packager.package import Quality, build_packages
 from app.sender.queue import DiskQueue
 from app.sender.stored import StoredSender
 from app.sender.uplink import Uplink
@@ -42,8 +43,8 @@ def refuse(request: httpx.Request):
     raise httpx.ConnectError("down", request=request)
 
 
-async def run_sender(tmp_path, handler, n=3, mission_id="m1", **cfg):
-    """Runs a StoredSender over n frames. Returns (sender, events)."""
+async def run_sender(tmp_path, handler, n=3, mission_id="m1", level=Quality.HIGH, **cfg):
+    """Runs a StoredSender over n frames, starting at `level`. Returns (sender, events)."""
     cfg = SenderConfig(
         store_and_forward=StoreAndForwardConfig(enabled=True, queue_dir=tmp_path / "queue"),
         retry_delay_s=0.01,
@@ -52,6 +53,7 @@ async def run_sender(tmp_path, handler, n=3, mission_id="m1", **cfg):
     uplink = Uplink("http://gs/uplink", transport=httpx.MockTransport(handler))
     log = MissionLogger(tmp_path / "m.jsonl").open()
     sender = StoredSender(cfg, uplink, mission_id, log)
+    sender._policy.level = level
     inp: Queue = Queue()
     for seq in range(n):
         await inp.put(make_item(seq))
@@ -190,6 +192,29 @@ async def test_a_disk_failure_stops_the_sender_and_still_closes_the_queue(tmp_pa
     assert info.group_contains(OSError)
 
 
+async def test_a_last_frame_stored_while_the_queue_looked_empty_is_still_sent(
+    tmp_path, monkeypatch
+):
+    # The drain finds the queue empty, and only then the last frame is stored.
+    original = DiskQueue.next
+    first = True
+
+    def slow_next(self, *args):
+        nonlocal first
+        entry = original(self, *args)
+        if first:
+            first = False
+            while self.count() == 0:
+                time.sleep(0.01)
+            time.sleep(0.1)  # time for the intake to finish as well
+        return entry
+
+    monkeypatch.setattr(DiskQueue, "next", slow_next)
+    _, events = await run_sender(tmp_path, ack_for, n=1)
+    assert names(events).count("ack") == 1
+    assert packages_left(tmp_path) == []
+
+
 async def test_empty_stream_ends_cleanly(tmp_path):
     sender, events = await run_sender(tmp_path, ack_for, n=0)
     assert names(events) == []
@@ -221,3 +246,100 @@ async def test_queue_stats_stop_when_the_sender_finishes(tmp_path):
     _, events = await run_sender(tmp_path, ack_for, n=1, stats_interval_s=0.05)
     assert events[-1]["event"] == "queue_stats"
     assert len(stats(events)) < 20
+
+
+# --- adaptive quality ---------------------------------------------------
+
+# Fast timings, but long enough for the first send to start before the level drops.
+# The long step up keeps the level down after that.
+ADAPTIVE = AdaptiveQualityConfig(
+    enabled=True, tick_s=0.01, step_down_after_s=0.3, step_up_after_s=60
+)
+
+
+async def slow_first_send(request: httpx.Request) -> httpx.Response:
+    """A link where a new frame sent at high takes 1 s."""
+    meta = read_meta(request)
+    if (meta["quality"], meta["kind"]) == ("high", "quick"):
+        await asyncio.sleep(1.0)
+    return ack_for(request)
+
+
+def acks(events) -> list[tuple]:
+    return [(e["seq"], e["quality"], e["kind"]) for e in events if e["event"] == "ack"]
+
+
+async def test_a_backlog_lowers_the_quality_and_upgrades_follow(tmp_path):
+    _, events = await run_sender(tmp_path, slow_first_send, n=4, adaptive_quality=ADAPTIVE)
+    changes = [e for e in events if e["event"] == "level_change"]
+    assert [(c["old"], c["new"], c["reason"]) for c in changes] == [
+        ("high", "medium", "backlog"), ("medium", "low", "backlog"),
+    ]
+    assert acks(events) == [
+        (0, "high", "quick"),  # already being sent when the level dropped
+        (1, "low", "quick"), (2, "low", "quick"), (3, "low", "quick"),
+        (1, "high", "upgrade"), (2, "high", "upgrade"), (3, "high", "upgrade"),
+    ]
+    assert packages_left(tmp_path) == []
+
+
+async def test_flag_off_sends_everything_high_even_with_a_backlog(tmp_path):
+    _, events = await run_sender(tmp_path, slow_first_send, n=2)
+    assert acks(events) == [(s, "high", "quick") for s in range(2)]
+    assert "level_change" not in names(events)
+
+
+async def test_an_empty_queue_raises_the_quality_again(tmp_path):
+    async def slow_upgrade(request):
+        if read_meta(request)["kind"] == "upgrade":
+            await asyncio.sleep(1.0)  # keeps the run alive while no new frame waits
+        return ack_for(request)
+
+    cfg = AdaptiveQualityConfig(enabled=True, tick_s=0.01, step_up_after_s=0.3)
+    _, events = await run_sender(
+        tmp_path, slow_upgrade, n=1, level=Quality.MEDIUM, adaptive_quality=cfg
+    )
+    change = next(e for e in events if e["event"] == "level_change")
+    assert (change["old"], change["new"], change["reason"]) == ("medium", "high", "empty")
+
+
+async def test_a_level_change_during_a_send_does_not_lose_the_high_version(tmp_path, monkeypatch):
+    policies = []
+    original = StoredSender.__init__
+
+    def spy(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        policies.append(self._policy)
+
+    monkeypatch.setattr(StoredSender, "__init__", spy)
+
+    def handler(request):
+        policies[0].level = Quality.HIGH  # the link recovered while medium was in flight
+        return ack_for(request)
+
+    _, events = await run_sender(tmp_path, handler, n=1, level=Quality.MEDIUM)
+    assert acks(events) == [(0, "medium", "quick"), (0, "high", "upgrade")]
+
+
+async def test_failed_sends_stay_in_their_lane_until_delivered(tmp_path):
+    seen = []
+
+    def flaky(request):
+        meta = read_meta(request)
+        seen.append((meta["quality"], meta["kind"]))
+        if len(seen) in (1, 3):  # the first try of each lane fails
+            raise httpx.ConnectError("down", request=request)
+        return ack_for(request)
+
+    await run_sender(tmp_path, flaky, n=1, level=Quality.LOW)
+    assert seen == [("low", "quick")] * 2 + [("high", "upgrade")] * 2
+    assert packages_left(tmp_path) == []
+
+
+async def test_upgrades_left_by_an_earlier_run_are_sent_even_with_the_flag_off(tmp_path):
+    old = DiskQueue(tmp_path / "queue")
+    old.put(make_item(7)[1], "old-mission")
+    old.promote_to_upgrade(old.next("quick"))
+    old.close()
+    _, events = await run_sender(tmp_path, ack_for, n=0)
+    assert acks(events) == [(7, "high", "upgrade")]

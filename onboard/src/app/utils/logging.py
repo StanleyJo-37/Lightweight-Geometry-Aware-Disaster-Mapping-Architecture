@@ -104,6 +104,16 @@ class MissionLogger:
             "frame_lost", seq=seq, quality=quality, kind=kind, bytes=bytes, reason=reason
         )
 
+    def level_change(
+        self, old: str, new: str, reason: str, quick_len: int, held_s: float
+    ) -> None:
+        """The quality policy moved the level. `reason`: backlog (link too slow)
+        or empty (link has room), which had held for `held_s` seconds."""
+        self._write(
+            "level_change", old=old, new=new, reason=reason,
+            quick_len=quick_len, held_s=round(held_s, 3),
+        )
+
     def drain_timeout(self, remaining: int) -> None:
         """The end-of-mission wait ran out with packages still queued on disk."""
         self._write("drain_timeout", remaining=remaining)
