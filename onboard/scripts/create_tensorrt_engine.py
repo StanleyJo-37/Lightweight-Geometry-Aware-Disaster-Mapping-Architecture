@@ -1,10 +1,10 @@
-"""Build the TensorRT engine from the LoRA weights (models/weights/lora_weights.pth).
+"""Build the TensorRT engine from the LoRA weights (model/weights/lora_model.pth).
 
     uv run python scripts/create_tensorrt_engine.py [--onnx-only]
 
 Needs an NVIDIA GPU for the engine, and the engine only runs on the GPU and
 TensorRT version that built it. `--onnx-only` skips that step and runs anywhere.
-Output: models/onnx/lora_model_fp32.onnx and models/trt/model.engine.
+Output: model/onnx/lora_model_fp32.onnx and model/trt/model.engine.
 """
 
 import argparse
@@ -22,7 +22,7 @@ from app.inference.components.model import TriheadSegmentationModel
 # The tensorrt package ships no type information (its classes load at import time).
 trt: Any = tensorrt
 
-MODELS_DIR = Path(__file__).resolve().parents[1] / "models"
+MODELS_DIR = Path(__file__).resolve().parents[1] / "model"
 # The YOLO26 medium semantic-segmentation architecture, from ultralytics' own
 # config. The checkpoint holds all the weights, so no pretrained .pt is needed.
 DEFAULT_BACKBONE = "yolo26m-sem.yaml"
@@ -135,7 +135,7 @@ def build_engine(model_fp16: onnx.ModelProto, engine_path: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    parser.add_argument("--weights", type=Path, default=MODELS_DIR / "weights" / "lora_weights.pth")
+    parser.add_argument("--weights", type=Path, default=MODELS_DIR / "weights" / "lora_model.pth")
     parser.add_argument("--backbone", default=DEFAULT_BACKBONE,
                         help="YOLO .yaml (architecture only) or .pt")
     parser.add_argument("--slim", action="store_true",

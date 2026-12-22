@@ -36,8 +36,8 @@ class CameraConfig(SharedBaseConfig):
 class InferenceConfig(SharedBaseConfig):
     backend: Literal["fake", "onnx", "tensorrt"] = "fake"
     seed: int = 0
-    onnx_path: Path = Path("models/model.onnx")
-    engine_path: Path = Path("models/model.engine")
+    onnx_path: Path = Path("model/onnx/lora_model_fp32.onnx")
+    engine_path: Path = Path("model/trt/model.engine")
 
 class TelemetryConfig(SharedBaseConfig):
     # replay: the positions saved with the camera's recording. mavsdk: PX4 over MAVLink.

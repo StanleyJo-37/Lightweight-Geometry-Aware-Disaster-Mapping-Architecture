@@ -41,7 +41,7 @@ class SegmentationModel:
     def __init__(
         self,
         device: str = torch.device("cuda"),
-        engine_file_path: Path = Path("./src/app/models/trt/model.engine"),
+        engine_file_path: Path = Path("model/trt/model.engine"),
         input_dtype: Literal["fp16", "fp32"] = "fp32",
         input_shape: tuple[int, int, int] = (3, 640, 640),
         batch_size: int = 1,
