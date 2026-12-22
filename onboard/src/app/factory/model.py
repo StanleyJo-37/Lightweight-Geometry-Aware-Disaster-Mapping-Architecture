@@ -118,7 +118,7 @@ class SegmentationModel:
             self.warmup()
 
         if X.shape == self.input_shape:
-            return self._predict_once(X)
+            return [self._predict_once(X)]
 
         X = X.contiguous()
 
