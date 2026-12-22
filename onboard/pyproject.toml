@@ -29,6 +29,7 @@ dependencies = [
     "polygraphy>=0.53.6",
     "tensorrt>=11.4.0.106",
     "cuda-python>=12.9.11",
+    "peft==0.19.1",
 ]
 
 [project.scripts]

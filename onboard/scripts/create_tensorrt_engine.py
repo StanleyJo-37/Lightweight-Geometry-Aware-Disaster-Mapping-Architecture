@@ -1,130 +1,167 @@
-import os
-from pathlib import Path
+"""Build the TensorRT engine from the LoRA weights (models/weights/lora_weights.pth).
 
-import tensorrt as trt
+    uv run python scripts/create_tensorrt_engine.py [--onnx-only]
+
+Needs an NVIDIA GPU for the engine, and the engine only runs on the GPU and
+TensorRT version that built it. `--onnx-only` skips that step and runs anywhere.
+Output: models/onnx/lora_model_fp32.onnx and models/trt/model.engine.
+"""
+
+import argparse
+from pathlib import Path
+from typing import Any, cast
+
+import onnx
+import tensorrt
 import torch
 from modelopt.onnx.autocast import convert_to_mixed_precision
+from peft import LoraConfig, get_peft_model
+
 from app.inference.components.model import TriheadSegmentationModel
 
+# The tensorrt package ships no type information (its classes load at import time).
+trt: Any = tensorrt
 
-def set_training_mode(model: TriheadSegmentationModel, mode: bool = True):
-    """Sets mode, but ensures backbone BatchNorms stay frozen."""
-    model.train(mode)
-    model.eval()
-    model.yolo_backbone.eval()
-
-    if hasattr(model, "yolo_backbone"):
-        for m in model.yolo_backbone.modules():
-            if isinstance(m, torch.nn.modules.batchnorm._BatchNorm):
-                m.eval()
-
-    return model
+MODELS_DIR = Path(__file__).resolve().parents[1] / "models"
+# The YOLO26 medium semantic-segmentation architecture, from ultralytics' own
+# config. The checkpoint holds all the weights, so no pretrained .pt is needed.
+DEFAULT_BACKBONE = "yolo26m-sem.yaml"
+INPUT_SHAPE = (1, 3, 640, 640)
 
 
 class ONNXParsingError(Exception):
-    def __init__(self, *args):
-        super().__init__(*args)
+    pass
 
 
 class TRTSerializedNetworkBuildingError(Exception):
-    def __init__(self, *args):
-        super().__init__(*args)
+    pass
 
 
-def convert_model_to_tensorrt():
-    if not torch.cuda.is_available():
-        raise SystemError("No CUDA NVIDIA GPU was found.")
+def wrap_backbone_with_lora(model: TriheadSegmentationModel) -> None:
+    """The same LoRA setup as training (ai/training/3_training.py), so the
+    checkpoint's keys match: rank 4 on every plain conv of the first 11 layers."""
+    backbone = cast(torch.nn.Module, model.yolo_backbone)
+    targets = []
+    for idx, layer in enumerate(list(backbone.get_submodule("model").children())[:11]):
+        for name, module in layer.named_modules():
+            if isinstance(module, torch.nn.Conv2d) and module.groups == 1:
+                targets.append(f"model.{idx}.{name}" if name else f"model.{idx}")
+    config = LoraConfig(
+        r=4, lora_alpha=8, lora_dropout=0.1, target_modules=targets, bias="none"
+    )
+    model.yolo_backbone = get_peft_model(cast(Any, backbone), peft_config=config)
 
-    device = torch.device("cuda:0")
-    torch.cuda.set_device(0)
-    raw_model_weights_dir = Path("./../src/app/models/weights")
-    trt_model_dir = Path("./../src/app/models/trt")
-    onnx_model_dir = Path("./../src/app/models/onnx")
 
-    os.makedirs(trt_model_dir, exist_ok=True)
-    os.makedirs(onnx_model_dir, exist_ok=True)
+def load_merged_model(
+    weights: Path, backbone: str, device: torch.device, slim: bool
+) -> TriheadSegmentationModel:
+    model = TriheadSegmentationModel(
+        backbone, device=str(device), include_depth=True, include_normals=True, slim=slim
+    ).to(device)
+    wrap_backbone_with_lora(model)
+    model.to(device)
+    state = torch.load(weights, map_location=device, weights_only=True)
+    model.load_state_dict(state, strict=True)
+    model.merge_lora_model()  # LoRA layers folded into the plain convs
+    return model.eval()
 
-    if not os.path.exists(onnx_model_dir / "lora_model_fp32.onnx"):
-        lora_weights = torch.load(
-            raw_model_weights_dir / "lora_model.pth",
-            map_location=device,
-            weights_only=True,
-        )
 
-        full_model = TriheadSegmentationModel(
-            str(raw_model_weights_dir / "yolo26m-sem.pt"),
-            device=device,
-            include_depth=True,
-            include_normals=True,
-            slim=True,
-        ).to(device=device)
-
-        set_training_mode(full_model, False)
-
-        full_model.load_state_dict(lora_weights)
-
-        inputs_shape = (1, 3, 640, 640)
-        dummy_input = torch.randn(inputs_shape).to(device=device)
-
+def export_onnx(model: TriheadSegmentationModel, path: Path, device: torch.device) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with torch.no_grad():
         torch.onnx.export(
-            full_model,
-            dummy_input,
-            onnx_model_dir / "lora_model_fp32.onnx",
+            model,
+            (torch.randn(INPUT_SHAPE, device=device),),
+            path,
             opset_version=18,
             input_names=["input"],
             output_names=["segmentation", "depth", "normals"],
         )
 
-        model_fp16 = convert_to_mixed_precision(
-            onnx_model_dir / "lora_model_fp32.onnx",
-            "fp16",
-            op_types_to_exclude=[
-                # Normalization Layers
-                "GroupNormalization",
-                "LayerNormalization",
-                "BatchNormalization",
-                # Activation Layers
-                "Sigmoid",
-                "Tanh",
-                "Softmax",
-                "Resize",
-                "Mul",
-                "Add",
-                "ReduceMean",
-                "Sub",
-                "Pow",
-                "Sqrt",
-                "Div",
-            ],
-            nodes_to_exclude=[r".*\.head\..*"],
-        )
 
-    trt_logger = trt.Logger(trt.Logger.WARNING)
-    trt_builder = trt.Builder(trt_logger)
-    trt_network = trt_builder.create_network(
-        1 << int(trt.NetworkDefinitionCreationFlag.STRONGLY_TYPED)
+def to_mixed_precision(onnx_path: Path) -> onnx.ModelProto:
+    return convert_to_mixed_precision(
+        str(onnx_path),
+        "fp16",
+        op_types_to_exclude=[
+            # Normalization layers
+            "GroupNormalization",
+            "LayerNormalization",
+            "BatchNormalization",
+            # Activation layers
+            "Sigmoid",
+            "Tanh",
+            "Softmax",
+            "Resize",
+            "Mul",
+            "Add",
+            "ReduceMean",
+            "Sub",
+            "Pow",
+            "Sqrt",
+            "Div",
+        ],
+        nodes_to_exclude=[r".*\.head\..*"],
     )
 
-    config = trt_builder.create_builder_config()
+
+def build_engine(model_fp16: onnx.ModelProto, engine_path: Path) -> None:
+    if not torch.cuda.is_available():
+        raise SystemError("TensorRT needs an NVIDIA GPU, and none was found.")
+
+    logger = trt.Logger(trt.Logger.WARNING)
+    builder = trt.Builder(logger)
+    network = builder.create_network(
+        1 << int(trt.NetworkDefinitionCreationFlag.STRONGLY_TYPED)
+    )
+    config = builder.create_builder_config()
     config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, 1 << 30)
 
-    onnx_parser = trt.OnnxParser(trt_network, trt_logger)
-    success = onnx_parser.parse(model_fp16.SerializeToString())
-
-    for idx in range(onnx_parser.num_errors):
-        print(onnx_parser.get_error(idx))
-
-    if not success:
+    parser = trt.OnnxParser(network, logger)
+    ok = parser.parse(model_fp16.SerializeToString())
+    for idx in range(parser.num_errors):
+        print(parser.get_error(idx))
+    if not ok:
         raise ONNXParsingError("Parsing Error.")
 
-    serialized_engine = trt_builder.build_serialized_network(trt_network, config)
-
-    if serialized_engine is None:
+    serialized = builder.build_serialized_network(network, config)
+    if serialized is None:
         raise TRTSerializedNetworkBuildingError("Engine Build Error.")
 
-    with open(trt_model_dir / "model.engine", "wb") as f:
-        f.write(serialized_engine)
+    engine_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(engine_path, "wb") as f:
+        f.write(serialized)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
+    parser.add_argument("--weights", type=Path, default=MODELS_DIR / "weights" / "lora_weights.pth")
+    parser.add_argument("--backbone", default=DEFAULT_BACKBONE,
+                        help="YOLO .yaml (architecture only) or .pt")
+    parser.add_argument("--slim", action="store_true",
+                        help="the checkpoint was trained with the slim decoder heads")
+    parser.add_argument("--onnx-only", action="store_true",
+                        help="stop after the fp16 ONNX, no TensorRT (works without a GPU)")
+    args = parser.parse_args()
+
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    onnx_path = MODELS_DIR / "onnx" / "lora_model_fp32.onnx"
+
+    print(f"loading {args.weights} on {device}")
+    model = load_merged_model(args.weights, args.backbone, device, args.slim)
+    print(f"exporting {onnx_path}")
+    export_onnx(model, onnx_path, device)
+    print("converting to fp16")
+    model_fp16 = to_mixed_precision(onnx_path)
+
+    if args.onnx_only:
+        print("--onnx-only: skipping TensorRT")
+        return
+    engine_path = MODELS_DIR / "trt" / "model.engine"
+    print(f"building {engine_path}")
+    build_engine(model_fp16, engine_path)
+    print("done")
 
 
 if __name__ == "__main__":
-    convert_model_to_tensorrt()
+    main()
