@@ -1,6 +1,10 @@
-"""Build the TensorRT engine from the LoRA weights (model/weights/lora_model.pth).
+"""Build the TensorRT engine from the trained weights.
 
-    uv run python scripts/create_tensorrt_engine.py [--onnx-only]
+    uv run python scripts/create_tensorrt_engine.py [--weights model/weights/slim_model.pth] [--onnx-only]
+
+The weights file decides the model: LoRA layers are merged if it still has them
+(the full model, from 3_training.py), and the slim decoder heads are used if it
+has those (from 6_capping.py, which merges LoRA first).
 
 Needs an NVIDIA GPU for the engine, and the engine only runs on the GPU and
 TensorRT version that built it. `--onnx-only` skips that step and runs anywhere.
@@ -18,6 +22,7 @@ from modelopt.onnx.autocast import convert_to_mixed_precision
 from peft import LoraConfig, get_peft_model
 
 from app.inference.components.model import TriheadSegmentationModel
+from app.inference.components.SlimDecoderHead import SlimDecoderHead
 
 # The tensorrt package ships no type information (its classes load at import time).
 trt: Any = tensorrt
@@ -52,18 +57,29 @@ def wrap_backbone_with_lora(model: TriheadSegmentationModel) -> None:
     model.yolo_backbone = get_peft_model(cast(Any, backbone), peft_config=config)
 
 
-def load_merged_model(
-    weights: Path, backbone: str, device: torch.device, slim: bool
-) -> TriheadSegmentationModel:
+def load_state(weights: Path) -> dict[str, torch.Tensor]:
+    """The model's weights, from a plain state dict or a training checkpoint."""
+    state = torch.load(weights, map_location="cpu", weights_only=True)
+    return state["model"] if "model" in state else state
+
+
+def load_merged_model(weights: Path, backbone: str, device: torch.device) -> TriheadSegmentationModel:
+    state = load_state(weights)
+    has_lora = any("lora_" in key for key in state)
+    slim_head = SlimDecoderHead(out_channels=1).state_dict().keys()
+    slim = {k.removeprefix("depth_head.") for k in state if k.startswith("depth_head.")} == slim_head
+    print(f"{'slim' if slim else 'full'} model, LoRA {'to merge' if has_lora else 'already merged'}")
+
     model = TriheadSegmentationModel(
         backbone, device=str(device), include_depth=True, include_normals=True, slim=slim
     ).to(device)
-    wrap_backbone_with_lora(model)
-    model.to(device)
-    state = torch.load(weights, map_location=device, weights_only=True)
+    if has_lora:
+        wrap_backbone_with_lora(model)
+        model.to(device)
     model.load_state_dict(state, strict=True)
-    model.merge_lora_model()  # LoRA layers folded into the plain convs
-    return model.eval()
+    if has_lora:
+        model.merge_lora_model()  # LoRA layers folded into the plain convs
+    return model.float().eval()
 
 
 def export_onnx(model: TriheadSegmentationModel, path: Path, device: torch.device) -> None:
@@ -135,11 +151,9 @@ def build_engine(model_fp16: onnx.ModelProto, engine_path: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    parser.add_argument("--weights", type=Path, default=MODELS_DIR / "weights" / "lora_model.pth")
+    parser.add_argument("--weights", type=Path, default=MODELS_DIR / "weights" / "lora_weights.pth")
     parser.add_argument("--backbone", default=DEFAULT_BACKBONE,
                         help="YOLO .yaml (architecture only) or .pt")
-    parser.add_argument("--slim", action="store_true",
-                        help="the checkpoint was trained with the slim decoder heads")
     parser.add_argument("--onnx-only", action="store_true",
                         help="stop after the fp16 ONNX, no TensorRT (works without a GPU)")
     args = parser.parse_args()
@@ -148,7 +162,7 @@ def main() -> None:
     onnx_path = MODELS_DIR / "onnx" / "lora_model_fp32.onnx"
 
     print(f"loading {args.weights} on {device}")
-    model = load_merged_model(args.weights, args.backbone, device, args.slim)
+    model = load_merged_model(args.weights, args.backbone, device)
     print(f"exporting {onnx_path}")
     export_onnx(model, onnx_path, device)
     print("converting to fp16")

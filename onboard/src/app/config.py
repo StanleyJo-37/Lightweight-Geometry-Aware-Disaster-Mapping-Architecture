@@ -28,8 +28,8 @@ class CameraConfig(SharedBaseConfig):
     backend: Literal["replay", "gazebo"] = "replay"
     fps: float = 2.0
     # gazebo: the camera sensor's image topic. The default is the PX4 x500_mono_cam_down
-    # model in the baylands world; `gz topic -l` lists the real ones.
-    gazebo_topic: str = "/world/baylands/model/x500_mono_cam_down_0/link/camera_link/sensor/camera/image"
+    # model in the michael world (simulation/world/michael.sdf); `gz topic -l` lists the real ones.
+    gazebo_topic: str = "/world/michael/model/x500_mono_cam_down_0/link/camera_link/sensor/camera/image"
     recording_dir: Path = Path("recordings/dummy")
     replay_speed: float = Field(default=1.0, gt=0)
 
@@ -38,6 +38,8 @@ class InferenceConfig(SharedBaseConfig):
     seed: int = 0
     onnx_path: Path = Path("model/onnx/lora_model_fp32.onnx")
     engine_path: Path = Path("model/trt/model.engine")
+    # Put the depth map on the telemetry altitude (needs a position on the frame; without one the depth stays as the model gave it).
+    depth_from_altitude: bool = True
 
 class TelemetryConfig(SharedBaseConfig):
     # replay: the positions saved with the camera's recording. mavsdk: PX4 over MAVLink.

@@ -26,6 +26,7 @@ from app.config import (
     config_hash,
 )
 from app.inference.base import Inference
+from app.inference.calibrate import depth_from_altitude
 from app.inference.fake import FakeInference
 from app.packager.package import build_packages
 from app.sender.base import Sender
@@ -73,6 +74,10 @@ def build_inference(cfg: InferenceConfig) -> Inference:
     """Pick the model from config. Later: the ONNX model."""
     if cfg.backend == "fake":
         return FakeInference(seed=cfg.seed)
+    if cfg.backend == "tensorrt":
+        from app.inference.tensorrt import TensorRTInference
+
+        return TensorRTInference(cfg.engine_path)
     raise ValueError(f"unknown inference backend: {cfg.backend}")
 
 
@@ -115,6 +120,7 @@ async def inference_stage(
     model: Inference,
     pool: ThreadPoolExecutor,
     log: MissionLogger,
+    depth_from_alt: bool = False,
 ) -> None:
     loop = asyncio.get_running_loop()
     while (frame := await inp.get()) is not None:
@@ -122,6 +128,10 @@ async def inference_stage(
         # The model blocks, so it runs in the dedicated inference thread.
         result = await loop.run_in_executor(pool, model.infer, frame.image)
         log.inference_done(frame.seq, (clock.monotonic() - started) * 1000)
+        if depth_from_alt and frame.position:
+            result = dataclasses.replace(
+                result, depth=depth_from_altitude(result.depth, frame.position["alt_m"])
+            )
         await out.put((frame, result))
     await out.put(None)
 
@@ -221,7 +231,10 @@ async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -
                     camera_stage(camera, to_inference, log, stop, telemetry)
                 )
                 tg.create_task(
-                    inference_stage(to_inference, to_packager, model, pool, log)
+                    inference_stage(
+                        to_inference, to_packager, model, pool, log,
+                        settings.inference.depth_from_altitude,
+                    )
                 )
                 tg.create_task(
                     packager_stage(
