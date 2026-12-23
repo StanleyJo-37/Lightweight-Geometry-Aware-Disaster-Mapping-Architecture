@@ -1,0 +1,15 @@
+{
+  "source": "NOAA NGS Emergency Response Imagery, 2018_Hurricane_Michael/20181011a_RGB",
+  "center_lat": 29.9473,
+  "center_lon": -85.4167,
+  "size_m": 999.9,
+  "res_m": 0.3,
+  "pixels": 3333,
+  "crs": "EPSG:32616",
+  "north_up": true,
+  "tiles": [
+    "20181011aC0852530w295700n.tif",
+    "20181011aC0852530w295830n.tif"
+  ],
+  "empty_fraction": 0.0
+}

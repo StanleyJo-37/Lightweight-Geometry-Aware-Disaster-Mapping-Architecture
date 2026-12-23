@@ -1,18 +1,12 @@
-# The simulation: PX4 + Gazebo, the ground station and the drone app.
+# PX4 + Gazebo, the ground station, the drone app and a pilot that flies the survey.
 #
-#   docker compose up --build            one run by hand (S1, no fault)
-#   ./run_matrix.py ...                  the experiment matrix (see README.md)
+#   docker compose up                       live: fly, and send results as pictures are taken
+#   RECORDING=michael docker compose up     record: fly and save the flight first, then replay it
+#                                           to the ground station (a saved flight is reused)
+#   GPU=1 ...                               the real model instead of the fake one
 #
-# Three bridge networks with fixed addresses (spec section 11):
-#   sim   px4-gazebo <-> drone-app    the camera (gz-transport)
-#   wifi  drone-app  <-> ground-station   the link the faults are applied to
-#   lte   drone-app  <-> ground-station   the second path, used by S5 (MPTCP)
-# The fault goes on the drone app's wifi interface, so only the drone-to-
-# ground-station traffic is impaired, never the camera. Change the subnets if
-# they clash with ones you already use (run_matrix.py reads them from here).
-#
-# The runner sets RUN_DIR (where one run's logs go), DRONE_ENV_FILE (the run's
-# labels and sender switches) and GS_MPTCP.
+# Networks: sim = camera and MAVLink, wifi = drone to ground station (faults go here),
+# lte = second path for S5. run_matrix.py relies on the fixed addresses.
 
 services:
   px4-gazebo:
@@ -25,36 +19,36 @@ services:
       - label=disable # ignore SELinux
     environment:
       - PX4_SIM_MODEL=${SIM_MODEL:-gz_x500_mono_cam_down}
-      - PX4_GZ_WORLD=${GZ_WORLD:-baylands}
+      - PX4_GZ_WORLD=${GZ_WORLD:-michael} # or baylands, PX4's own
       - DISPLAY=${DISPLAY}
       - XAUTHORITY=/tmp/px4.xauth
       - QT_QPA_PLATFORM=xcb
       - LIBGL_ALWAYS_SOFTWARE=1
-      # Programs only see each other's topics inside the same partition. GZ_IP
-      # picks the sim-network address, since discovery would otherwise use any.
-      - GZ_PARTITION=${GZ_PARTITION:-drone}
+      - GZ_PARTITION=${GZ_PARTITION:-drone} # must match in all services
       - GZ_IP=172.28.3.10
+      - PX4_NET_INTERFACE=eth0 # broadcast MAVLink (UDP 14550), not just to localhost
       # - HEADLESS=1
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:ro
       - /tmp/px4.xauth:/tmp/px4.xauth:ro
+      - ./world/michael.sdf:/opt/px4-gazebo/share/gz/worlds/michael.sdf:ro
+      - ./world/michael_ground.jpg:/opt/px4-gazebo/share/gz/worlds/michael_ground.jpg:ro
     ipc: host
     networks:
       sim:
         ipv4_address: 172.28.3.10
 
-  # Receives the packages the drone sends. Its logs (arrivals.jsonl) go to the run folder.
   ground-station:
     build: ../ground-station
     container_name: ground-station
     restart: "no"
     environment:
       - GS_SERVER__PORT=9000
-      - GS_SERVER__MPTCP=${GS_MPTCP:-false}  # S5: listen with Multipath TCP
+      - GS_SERVER__MPTCP=${GS_MPTCP:-false} # S5
     volumes:
       - ${RUN_DIR:-./data}/gs:/data
     cap_add:
-      - NET_ADMIN # S5: `ip mptcp endpoint add`
+      - NET_ADMIN # MPTCP endpoints
     sysctls:
       net.mptcp.enabled: 1
     networks:
@@ -63,40 +57,50 @@ services:
       lte:
         ipv4_address: 172.28.2.10
 
-  # The drone app: Gazebo camera in, packages out over wifi (and lte in S5).
-  # Telemetry is off: PX4's MAVLink does not reach another container without
-  # extra PX4 settings, and the paper's metrics do not use positions. Set
-  # DRONE_TELEMETRY__BACKEND=mavsdk for a flight that records them.
-  # Resilient mechanisms and the run's labels come from DRONE_ENV_FILE
-  # (the runner writes it); without one every mechanism is off (S1).
   drone-app:
     build: ../onboard
+    image: simulation-drone-app
     container_name: drone-app
     restart: "no"
     depends_on:
       - px4-gazebo
       - ground-station
-    # The app starts after a short delay: time for the runner to apply the
-    # fault and the MPTCP endpoints before the first frame is sent.
-    command: ["sh", "-c", "sleep ${DRONE_START_DELAY_S:-0} && exec uv run --no-sync python -m app.main"]
+    # The delay lets run_matrix.py apply the fault first. With RECORDING, wait for the flight.
+    command:
+      - sh
+      - -c
+      - >-
+        sleep ${DRONE_START_DELAY_S:-0} &&
+        ${RECORDING:+until [ -f /app/recordings/${RECORDING}/index.jsonl ]; do sleep 1; done &&}
+        exec env
+        ${RECORDING:+DRONE_CAMERA__BACKEND=replay DRONE_TELEMETRY__BACKEND=replay}
+        ${GPU:+DRONE_INFERENCE__BACKEND=tensorrt}
+        uv run --no-sync python -m app.main
+    runtime: ${GPU:+nvidia}
     env_file:
-      - path: ${DRONE_ENV_FILE:-./drone.env}
+      - path: ${DRONE_ENV_FILE:-./drone.env} # labels and mechanisms; none = S1
         required: false
     environment:
       - GZ_PARTITION=${GZ_PARTITION:-drone}
       - GZ_IP=172.28.3.20
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - DRONE_INFERENCE__BACKEND=fake
+      - DRONE_CAMERA__RECORDING_DIR=/app/recordings/${RECORDING:-dummy}
       - DRONE_CAMERA__BACKEND=gazebo
-      # Default topic is for x500_mono_cam_down in baylands; see `gz topic -l`.
-      # - DRONE_CAMERA__GAZEBO_TOPIC=/world/baylands/model/x500_mono_cam_down_0/link/camera_link/sensor/camera/image
-      - DRONE_TELEMETRY__BACKEND=none
+      - DRONE_CAMERA__GAZEBO_TOPIC=/world/${GZ_WORLD:-michael}/model/x500_mono_cam_down_0/link/camera_link/sensor/camera/image
+      - DRONE_TELEMETRY__BACKEND=mavsdk
+      - DRONE_TELEMETRY__ADDRESS=udp://:14550
       - DRONE_UPLINK__URL=http://172.28.1.10:9000/uplink
     volumes:
       - ${RUN_DIR:-./data}/drone:/app/missions
       - ${RUN_DIR:-./data}/queue:/app/queue
+      - ../onboard/model/trt:/app/model/trt:ro
+      - ../onboard/recordings:/app/recordings:ro
       - ./netem:/netem:ro
-      - ${RUN_DIR:-./data}/netem:/netem-state # the fault scripts' event log
+      - ${RUN_DIR:-./data}/netem:/netem-state # fault event log
     cap_add:
-      - NET_ADMIN # netem and MPTCP endpoints
+      - NET_ADMIN # faults and MPTCP endpoints
     sysctls:
       net.mptcp.enabled: 1
     networks:
@@ -106,6 +110,27 @@ services:
         ipv4_address: 172.28.1.20
       lte:
         ipv4_address: 172.28.2.20
+
+  # Flies the survey once and stops. Other flights: docker compose run --rm pilot --alt 40 ...
+  pilot:
+    image: simulation-drone-app
+    pull_policy: never # the drone app's image, for MAVSDK
+    container_name: pilot
+    restart: "no"
+    depends_on:
+      - px4-gazebo
+    entrypoint: ["/app/.venv/bin/python", "/fly_survey.py"]
+    command: ${RECORDING:+--record ${RECORDING}}
+    volumes:
+      - ./fly_survey.py:/fly_survey.py:ro
+      - ../onboard/recordings:/recordings
+    environment:
+      - GZ_PARTITION=${GZ_PARTITION:-drone}
+      - GZ_IP=172.28.3.30
+      - DRONE_CAMERA__GAZEBO_TOPIC=/world/${GZ_WORLD:-michael}/model/x500_mono_cam_down_0/link/camera_link/sensor/camera/image
+    networks:
+      sim:
+        ipv4_address: 172.28.3.30
 
 networks:
   sim:

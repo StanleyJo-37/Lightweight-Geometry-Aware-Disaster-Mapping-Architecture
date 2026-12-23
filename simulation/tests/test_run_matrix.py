@@ -219,3 +219,27 @@ def test_dry_run_prints_the_commands_and_writes_nothing(tmp_path, capsys):
     text = capsys.readouterr().out
     assert "docker compose" in text and "apply_fault.sh F4" in text and "mptcp endpoint add" in text
     assert not out.exists()
+
+
+def test_a_recording_is_replayed_whole_and_without_the_sim(tmp_path, monkeypatch):
+    (tmp_path / "flight").mkdir()
+    (tmp_path / "flight" / "index.jsonl").write_text('{"offset_s": 0.0}\n{"offset_s": 99.5}\n')
+    monkeypatch.setattr(rm, "RECORDINGS", tmp_path)
+    shell = FakeShell()
+    argv = ["--recording", "flight", "--out", str(tmp_path / "runs"), "--setups", "S1", "--faults", "F1", "--seeds", "1"]
+    assert rm.main(argv, shell=shell, sleep=lambda s: None) == 0
+    assert not any("up -d px4-gazebo" in t for t in shell.text())
+    ups = [(a, e) for a, e in shell.calls if "up" in a]
+    assert ups and all(e["RECORDING"] == "flight" for _, e in ups)
+    info = json.loads((tmp_path / "runs" / "S1-F1-seed1" / "run.json").read_text())
+    assert info["duration_s"] == 100 + rm.REPLAY_MARGIN_S and info["recording"] == "flight"
+
+
+def test_a_missing_recording_or_a_short_duration_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(rm, "RECORDINGS", tmp_path)
+    with pytest.raises(SystemExit):
+        rm.main(["--recording", "nope"], shell=FakeShell())
+    (tmp_path / "flight").mkdir()
+    (tmp_path / "flight" / "index.jsonl").write_text('{"offset_s": 99.5}\n')
+    with pytest.raises(SystemExit):
+        rm.main(["--recording", "flight", "--duration", "60"], shell=FakeShell())

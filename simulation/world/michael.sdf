@@ -1,0 +1,74 @@
+<?xml version="1.0"?>
+<!--
+  Mexico Beach, FL after Hurricane Michael: a flat ground plane textured with NOAA's
+  aerial imagery (see fetch_noaa_imagery.py, which writes michael_ground.jpg and
+  michael_ground.json). The plane is centred on the world origin, where PX4 spawns
+  the drone; north is +y, east is +x.
+
+  The plane's size must match michael_ground.json ("size_m"), and the
+  spherical_coordinates the json's centre, if you fetch another area.
+  The ground is flat, so depth and normals are flat too: this world is for the
+  segmentation head and the network faults, not the depth head.
+-->
+<sdf version='1.9'>
+  <world name='michael'>
+    <physics type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+    <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+    <atmosphere type='adiabatic'/>
+    <scene>
+      <ambient>0.6 0.6 0.6</ambient>
+      <background>0.6 0.75 0.95</background>
+      <grid>false</grid>
+      <shadows>0</shadows>
+    </scene>
+    <light name='sunUTC' type='directional'>
+      <pose>0 0 500 0 -0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <intensity>1</intensity>
+      <direction>0 0 -1</direction>
+      <diffuse>0.7 0.7 0.7 1</diffuse>
+      <specular>0 0 0 1</specular>
+    </light>
+
+    <model name='ground'>
+      <static>true</static>
+      <link name='link'>
+        <collision name='collision'>
+          <geometry>
+            <plane><normal>0 0 1</normal><size>999.9 999.9</size></plane>
+          </geometry>
+        </collision>
+        <visual name='visual'>
+          <geometry>
+            <plane><normal>0 0 1</normal><size>999.9 999.9</size></plane>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <specular>0 0 0 1</specular>
+            <pbr>
+              <metal>
+                <albedo_map>michael_ground.jpg</albedo_map>
+                <metalness>0</metalness>
+                <roughness>1</roughness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>29.9473</latitude_deg>
+      <longitude_deg>-85.4167</longitude_deg>
+      <elevation>0</elevation>
+    </spherical_coordinates>
+  </world>
+</sdf>

@@ -5,16 +5,27 @@ Tools for the experiment runs (spec section 9).
 ## Running the whole simulation
 
 ```bash
-docker compose up --build        # PX4 + Gazebo, ground station, drone app (S1, no fault)
+docker compose up --build        # PX4 + Gazebo, ground station, drone app, pilot (S1, no fault)
 ```
 
-Three bridge networks with fixed addresses: `sim` (Gazebo to the drone app, the
-camera), `wifi` (drone app to ground station, where the faults go) and `lte`
-(the second path for S5). The sim and the drone app must share a
-`GZ_PARTITION` (default `drone`), or the app sees no camera topics; check with
-`gz topic -l` inside the sim. Telemetry is off in this layout (PX4's MAVLink
-does not reach another container without extra PX4 settings, and the metrics
-do not use positions).
+Three bridge networks with fixed addresses: `sim` (Gazebo camera and PX4's MAVLink),
+`wifi` (drone app to ground station, where the faults go) and `lte` (the second path
+for S5). All services must share a `GZ_PARTITION` (default `drone`), or the app sees
+no camera topics; check with `gz topic -l` inside the sim.
+
+One compose file, two ways to fly:
+
+```bash
+docker compose up                      # live: results are sent as the pictures are taken
+RECORDING=michael docker compose up    # record: the flight is saved, then replayed to the ground station
+```
+
+With `RECORDING`, a flight already in `onboard/recordings/<name>` is replayed without
+flying again; delete the folder to record a new one. Add `GPU=1` to either for the
+real model (needs an NVIDIA GPU, and the engine from
+`onboard/scripts/create_tensorrt_engine.py`). Both can go in `simulation/.env`.
+
+For the matrix: `GPU=1 ./run_matrix.py --recording michael --out runs/michael-gpu`.
 
 ## The experiment matrix
 

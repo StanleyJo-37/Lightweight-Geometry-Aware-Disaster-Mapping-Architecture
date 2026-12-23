@@ -2,7 +2,7 @@
 """Run the experiment matrix: 5 setups x 4 faults x 3 seeds (spec section 9).
 
     ./run_matrix.py [--out runs] [--duration 120] [--setups S1,S3] [--faults F2] [--seeds 1,2]
-                    [--force] [--dry-run]
+                    [--recording NAME] [--force] [--dry-run]
 
 Each run, in order:
   1. a fresh ground station (and, in S5, with Multipath TCP on);
@@ -20,11 +20,18 @@ and run.json. Finished runs (with metrics.json) are skipped unless --force, so
 an interrupted matrix can be resumed. PX4 + Gazebo is started once and kept
 running; the compose file (docker-compose.yml) defines the networks. A failed
 run is recorded and the matrix goes on; the exit status is 1 if any failed.
+
+With --recording the drone app replays a flight saved by fly_survey.py --record,
+so every run has the same pictures at the same times. The sim is not needed, the
+run lasts as long as the recording, and the runs go to runs/<NAME>/.
+GPU=1 ./run_matrix.py uses the real model (see docker-compose.yml). Finished runs
+are skipped whichever model made them, so give each model its own --out.
 Standard library only.
 """
 
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -52,6 +59,8 @@ SEEDS = (1, 2, 3)
 GS_WIFI, GS_LTE = "172.28.1.10", "172.28.2.10"
 DRONE_WIFI, DRONE_LTE = "172.28.1.20", "172.28.2.20"
 CAMERA_TOPIC = "camera/image"  # what `gz topic -l` must show before the first run
+RECORDINGS = HERE.parent / "onboard" / "recordings"
+REPLAY_MARGIN_S = 15  # on top of the recording: loading the app and the model
 OUTAGE_S = 30  # F4: link down for this long, in the middle of the run
 
 
@@ -92,6 +101,14 @@ def drone_env(setup: str, fault: str, seed: int) -> str:
     return "\n".join(lines) + "\n"
 
 
+def recording_length_s(folder: Path) -> float:
+    """When the recording's last picture is taken, in seconds from its first."""
+    index = folder / "index.jsonl"
+    if not index.exists():
+        raise ValueError(f"no recording at {folder} (make one: docker compose run --rm pilot --record {folder.name})")
+    return json.loads(index.read_text().splitlines()[-1])["offset_s"]
+
+
 class MatrixRunner:
     def __init__(
         self,
@@ -102,6 +119,7 @@ class MatrixRunner:
         stop_timeout_s: int = 90,
         compose_file: Path = HERE / "docker-compose.yml",
         sleep=time.sleep,
+        recording: str | None = None,
     ):
         self.shell = shell
         self.out_dir = Path(out_dir).resolve()
@@ -110,11 +128,13 @@ class MatrixRunner:
         self.stop_timeout_s = stop_timeout_s
         self.compose_file = compose_file
         self.sleep = sleep
+        self.recording = recording
 
     # -- docker ---------------------------------------------------------
 
     def compose(self, *args: str, env: dict[str, str] | None = None, check: bool = True) -> str:
-        full_env = {**os.environ, **(env or {})}
+        # RECORDING is always set, so one left in the shell or .env cannot switch a live run.
+        full_env = {**os.environ, "RECORDING": self.recording or "", **(env or {})}
         return self.shell.run(["docker", "compose", "-f", str(self.compose_file), *args], full_env, check)
 
     def exec(self, service: str, *cmd: str, env: dict[str, str] | None = None) -> str:
@@ -159,7 +179,8 @@ class MatrixRunner:
         }
         started = datetime.now(UTC)
         info = {"setup": setup, "fault": fault, "seed": seed, "duration_s": self.duration_s,
-                "start_delay_s": self.start_delay_s, "started_at": started.isoformat(), "status": "failed"}
+                "start_delay_s": self.start_delay_s, "started_at": started.isoformat(), "status": "failed",
+                "recording": self.recording}
         try:
             self.compose("up", "-d", "--force-recreate", "--no-deps", "ground-station", env=env)
             self.wait_for_ground_station()
@@ -278,8 +299,10 @@ def parse_list(text: str, allowed, cast=str) -> list:
 
 def main(argv: list[str] | None = None, shell: Shell | None = None, sleep=time.sleep) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--out", type=Path, default=HERE / "runs", help="where the run folders go")
-    parser.add_argument("--duration", type=int, default=120, help="seconds the drone app runs, before draining")
+    parser.add_argument("--out", type=Path, help="where the run folders go (default: runs, or runs/<recording>)")
+    parser.add_argument("--duration", type=int,
+                        help="seconds the drone app runs, before draining (default: 120, or the recording's length)")
+    parser.add_argument("--recording", metavar="NAME", help="replay this flight from onboard/recordings in every run")
     parser.add_argument("--start-delay", type=int, default=8, help="seconds between starting the app and its first frame")
     parser.add_argument("--setups", default=",".join(SETUPS))
     parser.add_argument("--faults", default=",".join(FAULTS))
@@ -289,6 +312,18 @@ def main(argv: list[str] | None = None, shell: Shell | None = None, sleep=time.s
     parser.add_argument("--skip-sim", action="store_true", help="the sim is already up: do not start or wait for it")
     args = parser.parse_args(argv)
 
+    if args.recording:
+        try:
+            length = recording_length_s(RECORDINGS / args.recording)
+        except ValueError as e:
+            parser.error(str(e))
+        needed = math.ceil(length) + REPLAY_MARGIN_S
+        if args.duration is None:
+            args.duration = needed
+        elif args.duration < needed:
+            parser.error(f"--duration must be at least {needed} to play the whole recording")
+    args.duration = 120 if args.duration is None else args.duration
+    args.out = args.out or HERE / "runs" / (args.recording or "")
     if args.duration < OUTAGE_S + 20:
         parser.error(f"--duration must be at least {OUTAGE_S + 20} so the F4 outage fits in the middle")
     try:
@@ -301,8 +336,9 @@ def main(argv: list[str] | None = None, shell: Shell | None = None, sleep=time.s
     runner = MatrixRunner(
         shell or Shell(args.dry_run), args.out, args.duration, args.start_delay,
         sleep=(lambda s: None) if args.dry_run else sleep,
+        recording=args.recording,
     )
-    if not args.skip_sim:
+    if not args.skip_sim and not args.recording:
         runner.start_sim()
     results = runner.run_matrix(setups, faults, seeds, args.force)
     summary = runner.write_summary()
