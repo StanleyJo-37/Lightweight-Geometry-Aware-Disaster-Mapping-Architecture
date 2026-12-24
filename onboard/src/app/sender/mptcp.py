@@ -15,6 +15,7 @@ a private network).
 
 import asyncio
 import errno
+import os
 import socket
 import struct
 from dataclasses import dataclass
@@ -61,6 +62,27 @@ def open_socket(family: int) -> socket.socket:
         if e.errno not in (errno.EPROTONOSUPPORT, errno.ENOPROTOOPT, errno.EINVAL):
             raise
         return socket.socket(family, socket.SOCK_STREAM)
+
+
+async def connect_socket(loop: asyncio.AbstractEventLoop, sock: socket.socket, address) -> None:
+    """`loop.sock_connect` for an address that is already resolved.
+
+    asyncio's own resolves it again with the socket's protocol, and getaddrinfo
+    refuses IPPROTO_MPTCP on older glibc (Ubuntu 24.04, the drone app's image).
+    """
+    try:
+        sock.connect(address)
+        return
+    except BlockingIOError:
+        pass  # in progress: the socket turns writable when it is done
+    done = loop.create_future()
+    loop.add_writer(sock, lambda: done.done() or done.set_result(None))
+    try:
+        await done
+    finally:
+        loop.remove_writer(sock)
+    if err := sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR):
+        raise OSError(err, os.strerror(err))
 
 
 class _Stream(httpcore.AsyncNetworkStream):
@@ -131,7 +153,7 @@ class MptcpBackend(httpcore.AsyncNetworkBackend):
                     sock.setsockopt(*option)
                 if local_address:
                     sock.bind((local_address, 0))
-                await asyncio.wait_for(loop.sock_connect(sock, address), timeout)
+                await asyncio.wait_for(connect_socket(loop, sock, address), timeout)
                 reader, writer = await asyncio.open_connection(sock=sock)
             except TimeoutError:
                 sock.close()

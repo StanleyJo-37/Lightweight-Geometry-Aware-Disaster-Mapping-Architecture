@@ -112,3 +112,19 @@ def test_other_socket_errors_are_not_hidden(monkeypatch):
     monkeypatch.setattr(mptcp.socket, "socket", broken)
     with pytest.raises(OSError):
         mptcp.open_socket(socket.AF_INET)
+
+
+@needs_mptcp
+async def test_connects_where_getaddrinfo_does_not_know_mptcp(monkeypatch):
+    # glibc in Ubuntu 24.04 (the drone app's image) refuses IPPROTO_MPTCP.
+    real = socket.getaddrinfo
+
+    def older_glibc(host, port, family=0, type=0, proto=0, flags=0):
+        if proto == IPPROTO_MPTCP:
+            raise socket.gaierror(socket.EAI_SOCKTYPE, "ai_socktype not supported")
+        return real(host, port, family, type, proto, flags)
+
+    monkeypatch.setattr(socket, "getaddrinfo", older_glibc)
+    server, port, _ = await serve(IPPROTO_MPTCP)
+    async with server, httpx.AsyncClient(transport=MptcpTransport()) as client:
+        assert (await client.get(f"http://127.0.0.1:{port}/")).status_code == 200
