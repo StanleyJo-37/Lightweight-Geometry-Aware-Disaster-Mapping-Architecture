@@ -160,3 +160,28 @@ def test_cli_names_an_unlabelled_run_by_its_folder(tmp_path, capsys):
 def test_cli_without_an_arrivals_log_says_so(tmp_path):
     with pytest.raises(SystemExit, match="no arrivals.jsonl"):
         metrics.main([str(tmp_path)])
+
+
+def test_the_delay_of_the_most_damaged_frames():
+    scores = {0: 0.1, 1: 0.2, 2: 0.9, 3: 0.0, 4: 0.3}
+    arrivals = [arrival(i, "high", i / 2 + (0.5 if i == 2 else 3.0)) for i in range(5)]
+    r = metrics.compute(drone(5), arrivals, [], scores)
+    assert (r["top20_frames"], r["top20_delivered"]) == (1, 1)
+    assert r["top20_delay_median_s"] == 0.5 and r["rest_delay_median_s"] == 3.0
+    # An undelivered frame still counts as one of the top 20%.
+    r = metrics.compute(drone(5), [a for a in arrivals if a["frame_seq"] != 2], [], scores)
+    assert (r["top20_frames"], r["top20_delivered"], r["top20_delay_median_s"]) == (1, 0, None)
+
+
+def test_no_top_20_when_a_score_is_missing():
+    r = metrics.compute(drone(2), [arrival(0, "high", 1.0)], [], {0: 0.5})
+    assert r["top20_frames"] is None and r["rest_delay_median_s"] is None
+    assert r["delay_median_s"] == 1.0 and r["high_fraction"] == 0.5
+
+
+def test_arrivals_after_the_cutoff_do_not_count():
+    # The last of 4 frames is captured at 1.5 s, so the cutoff is at 61.5 s.
+    log = [r for r in drone(4) if r["event"] != "mission_end"]  # killed, as S1 is
+    r = metrics.compute(log, [arrival(0, "high", 61.4), arrival(1, "high", 61.6)], [])
+    assert r["frames_delivered"] == 1 and r["arrival_bytes"] == 100
+    assert r["end_reason"] == "cutoff"
