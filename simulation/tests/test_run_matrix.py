@@ -243,3 +243,37 @@ def test_a_missing_recording_or_a_short_duration_is_refused(tmp_path, monkeypatc
     (tmp_path / "flight" / "index.jsonl").write_text('{"offset_s": 99.5}\n')
     with pytest.raises(SystemExit):
         rm.main(["--recording", "flight", "--duration", "60"], shell=FakeShell())
+
+
+def test_a_run_where_nothing_arrived_is_a_result_not_a_failure(tmp_path):
+    class NothingArrives(FakeShell):
+        def write_logs(self, env):
+            super().write_logs(env)
+            for log in Path(env["RUN_DIR"]).glob("gs/*/arrivals.jsonl"):
+                log.unlink()
+
+    _, runner = make(tmp_path, NothingArrives())
+    assert runner.run_one("S1", "F3", 1)["status"] == "ok"
+    result = json.loads((tmp_path / "runs" / "S1-F3-seed1" / "metrics.json").read_text())
+    assert result["frames_captured"] == 1 and result["frames_delivered"] == 0
+
+
+def test_a_killed_drone_app_is_not_ok_but_keeps_its_metrics(tmp_path):
+    class Killed(FakeShell):
+        def run(self, args, env=None, check=True):
+            out = super().run(args, env, check)
+            return "137\n" if "inspect" in args else out
+
+    _, runner = make(tmp_path, Killed())
+    assert runner.run_one("S1", "F2", 1)["status"] == "killed"
+    assert (tmp_path / "runs" / "S1-F2-seed1" / "metrics.json").exists()
+
+
+def test_a_rerun_does_not_inherit_the_earlier_attempts_queue(tmp_path):
+    _, runner = make(tmp_path)
+    folder = tmp_path / "runs" / "S5-F2-seed1"
+    (folder / "queue").mkdir(parents=True)
+    (folder / "queue" / "queue.db").write_text("frames of a failed run")
+    assert runner.run_one("S5", "F2", 1)["status"] == "ok"
+    assert not (folder / "queue" / "queue.db").exists()
+    assert len(list((tmp_path / "runs" / "replaced").glob("S5-F2-seed1-*/queue/queue.db"))) == 1

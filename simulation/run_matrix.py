@@ -19,7 +19,9 @@ A run folder holds mission.jsonl, arrivals.jsonl, netem.events, metrics.json
 and run.json. Finished runs (with metrics.json) are skipped unless --force, so
 an interrupted matrix can be resumed. PX4 + Gazebo is started once and kept
 running; the compose file (docker-compose.yml) defines the networks. A failed
-run is recorded and the matrix goes on; the exit status is 1 if any failed.
+run is recorded and the matrix goes on; the exit status is 1 if any failed. A run
+whose drone app had to be killed keeps its metrics but is marked "killed", not ok.
+A rerun starts from an empty folder; the earlier attempt moves to <out>/replaced/.
 
 With --recording the drone app replays a flight saved by fly_survey.py --record,
 so every run has the same pictures at the same times. The sim is not needed, the
@@ -167,6 +169,12 @@ class MatrixRunner:
         folder = self.run_dir(setup, fault, seed)
         s5 = SETUPS[setup]["multipath_tcp"]
         if not self.shell.dry_run:
+            if folder.exists():
+                # An earlier attempt. Its disk queue would be sent along with this run's
+                # frames, so start clean and keep the old folder in <out>/replaced/.
+                old = self.out_dir / "replaced" / f"{folder.name}-{datetime.now(UTC):%Y%m%dT%H%M%S%f}"
+                old.parent.mkdir(exist_ok=True)
+                folder.rename(old)
             for part in ("gs", "drone", "netem", "queue"):
                 (folder / part).mkdir(parents=True, exist_ok=True)
             (folder / "drone.env").write_text(drone_env(setup, fault, seed))
@@ -202,7 +210,11 @@ class MatrixRunner:
             if not self.shell.dry_run:
                 result = metrics.load_run(folder)
                 (folder / "metrics.json").write_text(json.dumps(result, indent=2) + "\n")
-            info["status"] = "ok"
+            if info["drone_exit_code"] == 137:  # SIGKILL: it did not end by itself
+                info["status"] = "killed"
+                info["error"] = f"the drone app was still sending {self.stop_timeout_s} s after SIGTERM"
+            else:
+                info["status"] = "ok"
         except Exception as e:  # noqa: BLE001 - keep the matrix going; the failure is recorded
             info["error"] = f"{type(e).__name__}: {e}"
             self.compose("stop", "drone-app", "ground-station", env=env, check=False)
@@ -257,9 +269,8 @@ class MatrixRunner:
         start = next(json.loads(line) for line in drone_logs[-1].read_text().splitlines()
                      if json.loads(line)["event"] == "mission_start")
         arrivals = folder / "gs" / start["mission_id"] / "arrivals.jsonl"
-        if not arrivals.exists():
-            raise RuntimeError(f"the ground station logged no arrivals for {start['mission_id']}")
-        (folder / "arrivals.jsonl").write_bytes(arrivals.read_bytes())
+        # No log means no whole package arrived: a result (0 delivered), not a failed run.
+        (folder / "arrivals.jsonl").write_bytes(arrivals.read_bytes() if arrivals.exists() else b"")
         events = sorted((folder / "netem").glob("netem-*.events"))
         (folder / "netem.events").write_text("".join(p.read_text() for p in events))
 
@@ -285,7 +296,10 @@ class MatrixRunner:
         if not folders or self.shell.dry_run:
             return None
         summary = self.out_dir / "summary.csv"
-        metrics.main([*map(str, folders), "--csv", str(summary)], quiet=True)
+        args = [*map(str, folders), "--csv", str(summary)]
+        if self.recording:  # same pictures in every run: any F1 run has all the damage scores
+            args += [a for f in folders if "-F1-" in f.name for a in ("--scores", str(f))][:2]
+        metrics.main(args, quiet=True)
         return summary
 
 
