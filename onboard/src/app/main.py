@@ -28,7 +28,7 @@ from app.config import (
 from app.inference.base import Inference
 from app.inference.calibrate import depth_from_altitude
 from app.inference.fake import FakeInference
-from app.packager.package import build_packages
+from app.packager.package import Quality, build_packages
 from app.sender.base import Sender
 from app.sender.direct import DirectSender
 from app.sender.stored import StoredSender
@@ -151,7 +151,10 @@ async def packager_stage(
             None, build_packages, frame, result, weights
         )
         ms = (clock.monotonic() - started) * 1000
-        log.packaged(frame.seq, ms, {q.value: p.size for q, p in packages.items()})
+        log.packaged(
+            frame.seq, ms, {q.value: p.size for q, p in packages.items()},
+            packages[Quality.HIGH].meta["damage"]["score"],
+        )
         await out.put((frame, packages))
     await out.put(None)
 

@@ -98,8 +98,12 @@ class MissionLogger:
     def inference_done(self, seq: int, ms: float) -> None:
         self._write("inference_done", seq=seq, ms=round(ms, 2))
 
-    def packaged(self, seq: int, ms: float, bytes_per_level: dict[str, int]) -> None:
-        self._write("packaged", seq=seq, ms=round(ms, 2), bytes=bytes_per_level)
+    def packaged(
+        self, seq: int, ms: float, bytes_per_level: dict[str, int], damage_score: float
+    ) -> None:
+        self._write(
+            "packaged", seq=seq, ms=round(ms, 2), bytes=bytes_per_level, damage_score=damage_score
+        )
 
     def queued(self, seq: int, quality: str, kind: str, bytes: int) -> None:
         """A package is safely on disk, waiting to be sent (store-and-forward only)."""
