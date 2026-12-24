@@ -5,7 +5,7 @@
 #
 #   F1  normal         no impairment
 #   F2  low bandwidth  256 kbit/s for the whole run
-#   F3  high latency   500 ms delay, 100 ms jitter (normal distribution)
+#   F3  high latency   500 ms delay, 100 ms jitter (normal distribution), packets in order
 #   F4  outage         link down for F4_DURATION_S, starting F4_AFTER_S after this call
 #
 # `seed` makes the jitter of F3 repeatable (F1, F2 and F4 have no randomness).
@@ -66,7 +66,13 @@ F2)
     tc qdisc add dev "$iface" root tbf rate 256kbit burst 8kb latency 400ms
     ;;
 F3)
-    tc qdisc add dev "$iface" root netem seed "$seed" delay 500ms 100ms distribution normal
+    # Older tc (the drone app's Ubuntu 24.04 has 6.1) has no `seed`: the jitter is
+    # the same distribution, but not repeatable.
+    # `rate` keeps the packets in order: with jitter alone netem shuffles them, and
+    # TCP takes that for loss. 1 Gbit/s is far above what the link carries.
+    delay=(delay 500ms 100ms distribution normal rate 1gbit)
+    tc qdisc add dev "$iface" root netem seed "$seed" "${delay[@]}" 2>/dev/null \
+        || tc qdisc add dev "$iface" root netem "${delay[@]}"
     ;;
 F4)
     if [[ "$mode" != link && "$mode" != loss ]]; then
