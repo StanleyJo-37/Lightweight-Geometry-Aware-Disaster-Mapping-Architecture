@@ -1,6 +1,6 @@
 """Build the TensorRT engine from the trained weights.
 
-    uv run python scripts/create_tensorrt_engine.py [--weights model/weights/slim_model.pth] [--onnx-only]
+    uv run --group build-model python scripts/create_tensorrt_engine.py [--weights model/weights/slim_model.pth] [--onnx-only]
 
 The weights file decides the model: LoRA layers are merged if it still has them
 (the full model, from 3_training.py), and the slim decoder heads are used if it

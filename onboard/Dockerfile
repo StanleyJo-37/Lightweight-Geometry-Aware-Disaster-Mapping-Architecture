@@ -20,6 +20,7 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
+    UV_NO_CACHE=1 \
     PYTHONUNBUFFERED=1
 
 # iproute2: `tc` and `ip` for the netem faults and the MPTCP endpoints (needs
@@ -38,8 +39,11 @@ RUN apt-get update \
 WORKDIR /app
 
 # Dependencies first (large: torch, TensorRT), so editing the source does not reinstall them.
+# The build-model group is left out: it is for making the engine, not for running it. So are
+# TensorRT's builder libraries (about 6 GB), deleted in this same layer or they would still count.
 COPY pyproject.toml uv.lock .python-version README.md ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --frozen --no-dev --no-install-project \
+    && rm .venv/lib/python3.12/site-packages/tensorrt_libs/libnvinfer_builder_resource_*
 
 COPY src ./src
 RUN uv sync --frozen --no-dev

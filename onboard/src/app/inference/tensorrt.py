@@ -25,7 +25,7 @@ class TensorRTInference(Inference):
             raise RuntimeError("the tensorrt inference backend needs an NVIDIA GPU, and none was found")
         if not engine_path.is_file():
             raise FileNotFoundError(
-                f"no TensorRT engine at {engine_path} (build it: uv run python scripts/create_tensorrt_engine.py)"
+                f"no TensorRT engine at {engine_path} (build it: uv run --group build-model python scripts/create_tensorrt_engine.py)"
             )
 
         self._device = torch.device(device)

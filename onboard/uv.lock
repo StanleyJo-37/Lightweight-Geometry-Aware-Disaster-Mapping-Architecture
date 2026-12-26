@@ -4,7 +4,8 @@ requires-python = "==3.12.16"
 resolution-markers = [
     "platform_machine == 'ARM64' and sys_platform == 'win32'",
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform != 'win32'",
+    "platform_machine == 'aarch64' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine == 'aarch64' and sys_platform == 'darwin'",
     "platform_machine != 's390x' and sys_platform == 'darwin'",
     "platform_machine == 's390x' and sys_platform == 'darwin'",
     "platform_machine == 'aarch64' and sys_platform == 'win32'",
@@ -164,7 +165,9 @@ version = "12.9.11"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform != 'win32'",
+    "platform_machine == 'aarch64' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine == 'aarch64' and sys_platform == 'darwin'",
+    "platform_machine != 's390x' and sys_platform == 'darwin'",
     "platform_machine != 'aarch64' and platform_machine != 's390x' and ((platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'))",
     "platform_machine == 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
 ]
@@ -182,6 +185,7 @@ version = "13.5.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "platform_machine == 'ARM64' and sys_platform == 'win32'",
+    "platform_machine == 'aarch64' and sys_platform == 'darwin'",
     "platform_machine != 's390x' and sys_platform == 'darwin'",
     "platform_machine == 's390x' and sys_platform == 'darwin'",
     "platform_machine == 'aarch64' and sys_platform == 'win32'",
@@ -228,7 +232,9 @@ version = "12.9.11"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform != 'win32'",
+    "platform_machine == 'aarch64' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine == 'aarch64' and sys_platform == 'darwin'",
+    "platform_machine != 's390x' and sys_platform == 'darwin'",
     "platform_machine != 'aarch64' and platform_machine != 's390x' and ((platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'))",
     "platform_machine == 's390x' and sys_platform != 'darwin' and sys_platform != 'win32'",
 ]
@@ -245,6 +251,7 @@ version = "13.5.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "platform_machine == 'ARM64' and sys_platform == 'win32'",
+    "platform_machine == 'aarch64' and sys_platform == 'darwin'",
     "platform_machine != 's390x' and sys_platform == 'darwin'",
     "platform_machine == 's390x' and sys_platform == 'darwin'",
     "platform_machine == 'aarch64' and sys_platform == 'win32'",
@@ -1001,12 +1008,23 @@ name = "onboard"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "cuda-python", version = "12.9.11", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'darwin' and sys_platform != 'win32'" },
-    { name = "cuda-python", version = "13.5.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin' or sys_platform == 'win32'" },
     { name = "httpx" },
-    { name = "lief" },
     { name = "mavsdk" },
     { name = "numpy" },
+    { name = "pillow" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "tensorrt-cu12" },
+    { name = "tensorrt-cu12-bindings" },
+    { name = "tensorrt-cu12-libs" },
+    { name = "torch" },
+]
+
+[package.dev-dependencies]
+build-model = [
+    { name = "cuda-python", version = "12.9.11", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'win32')" },
+    { name = "cuda-python", version = "13.5.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin' or sys_platform == 'win32'" },
+    { name = "lief" },
     { name = "nvidia-modelopt", extra = ["onnx"] },
     { name = "onnx", version = "1.21.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
     { name = "onnx", version = "1.23.2", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
@@ -1016,21 +1034,12 @@ dependencies = [
     { name = "onnxscript" },
     { name = "onnxslim" },
     { name = "peft" },
-    { name = "pillow" },
     { name = "polygraphy" },
-    { name = "pydantic" },
-    { name = "pydantic-settings" },
     { name = "tensorrt", marker = "sys_platform == 'never'" },
-    { name = "tensorrt-cu12" },
-    { name = "tensorrt-cu12-bindings" },
-    { name = "tensorrt-cu12-libs" },
-    { name = "torch" },
     { name = "torch-tensorrt" },
     { name = "torchvision" },
     { name = "ultralytics" },
 ]
-
-[package.dev-dependencies]
 dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -1039,11 +1048,22 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cuda-python", specifier = ">=12.9.11" },
     { name = "httpx", specifier = ">=0.29.0" },
-    { name = "lief", specifier = ">=1.0.0" },
     { name = "mavsdk", specifier = ">=4.5.0" },
     { name = "numpy", specifier = ">=2.4.6" },
+    { name = "pillow", specifier = ">=11.3.0" },
+    { name = "pydantic", specifier = ">=2.13.3" },
+    { name = "pydantic-settings", specifier = ">=2.16.4" },
+    { name = "tensorrt-cu12", specifier = ">=11.1,<11.2", index = "https://pypi.nvidia.com/" },
+    { name = "tensorrt-cu12-bindings", specifier = ">=11.1,<11.2", index = "https://pypi.nvidia.com/" },
+    { name = "tensorrt-cu12-libs", specifier = ">=11.1,<11.2", index = "https://pypi.nvidia.com/" },
+    { name = "torch", specifier = ">=2.14.0,<2.15", index = "https://download.pytorch.org/whl/cu126" },
+]
+
+[package.metadata.requires-dev]
+build-model = [
+    { name = "cuda-python", specifier = ">=12.9.11" },
+    { name = "lief", specifier = ">=1.0.0" },
     { name = "nvidia-modelopt", specifier = ">=0.49.0" },
     { name = "nvidia-modelopt", extras = ["onnx"], specifier = ">=0.49.0" },
     { name = "onnx", specifier = ">=1.21.0" },
@@ -1052,21 +1072,12 @@ requires-dist = [
     { name = "onnxscript", specifier = ">=0.7.2" },
     { name = "onnxslim", specifier = ">=0.1.101" },
     { name = "peft", specifier = "==0.19.1" },
-    { name = "pillow", specifier = ">=11.3.0" },
     { name = "polygraphy", specifier = ">=0.53.6" },
-    { name = "pydantic", specifier = ">=2.13.3" },
-    { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "tensorrt", specifier = ">=11.4.0.106" },
-    { name = "tensorrt-cu12", specifier = ">=11.1,<11.2", index = "https://pypi.nvidia.com/" },
-    { name = "tensorrt-cu12-bindings", specifier = ">=11.1,<11.2", index = "https://pypi.nvidia.com/" },
-    { name = "tensorrt-cu12-libs", specifier = ">=11.1,<11.2", index = "https://pypi.nvidia.com/" },
-    { name = "torch", specifier = ">=2.14.0,<2.15", index = "https://download.pytorch.org/whl/cu126" },
     { name = "torch-tensorrt", specifier = ">=2.14.0,<2.15" },
     { name = "torchvision", specifier = ">=0.22.1", index = "https://download.pytorch.org/whl/cu126" },
     { name = "ultralytics", specifier = ">=8.4.250" },
 ]
-
-[package.metadata.requires-dev]
 dev = [
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-asyncio", specifier = ">=1.5.0" },
@@ -1079,7 +1090,8 @@ version = "1.21.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform != 'win32'",
+    "platform_machine == 'aarch64' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine == 'aarch64' and sys_platform == 'darwin'",
     "platform_machine != 's390x' and sys_platform == 'darwin'",
     "platform_machine == 's390x' and sys_platform == 'darwin'",
     "platform_machine != 'aarch64' and platform_machine != 's390x' and ((platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'))",
@@ -1174,7 +1186,8 @@ name = "onnxruntime"
 version = "1.24.4"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "platform_machine == 'aarch64' and sys_platform != 'win32'",
+    "platform_machine == 'aarch64' and sys_platform != 'darwin' and sys_platform != 'win32'",
+    "platform_machine == 'aarch64' and sys_platform == 'darwin'",
     "platform_machine != 's390x' and sys_platform == 'darwin'",
     "platform_machine == 's390x' and sys_platform == 'darwin'",
     "platform_machine == 'aarch64' and sys_platform == 'win32'",
