@@ -194,6 +194,7 @@ async def run_mission(settings: Settings, log: MissionLogger, mission_id: str) -
         settings.uplink.url,
         settings.uplink.timeout_s,
         mptcp=settings.sender.multipath_tcp.enabled,
+        mptcp_backup_host=settings.sender.multipath_tcp.backup_host,
     )
     sender = build_sender(settings.sender, mission_id, uplink, log)
 

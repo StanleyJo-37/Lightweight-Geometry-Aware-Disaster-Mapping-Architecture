@@ -128,3 +128,33 @@ async def test_connects_where_getaddrinfo_does_not_know_mptcp(monkeypatch):
     server, port, _ = await serve(IPPROTO_MPTCP)
     async with server, httpx.AsyncClient(transport=MptcpTransport()) as client:
         assert (await client.get(f"http://127.0.0.1:{port}/")).status_code == 200
+
+
+@needs_mptcp
+async def test_a_dead_first_address_falls_back_to_the_backup(monkeypatch):
+    server, port, _ = await serve(IPPROTO_MPTCP)  # on 127.0.0.1 only
+    async with server, httpx.AsyncClient(transport=MptcpTransport("127.0.0.1")) as client:
+        # Nothing listens on 127.0.0.2: refused at once.
+        assert (await client.get(f"http://127.0.0.2:{port}/")).status_code == 200
+
+    # The same when the first address does not answer at all.
+    monkeypatch.setattr(mptcp, "FIRST_TRY_S", 0.1)
+    real = mptcp.connect_socket
+
+    async def silent(loop, sock, address):
+        if address[0] == "127.0.0.2":
+            await asyncio.sleep(60)
+        await real(loop, sock, address)
+
+    monkeypatch.setattr(mptcp, "connect_socket", silent)
+    server, port, _ = await serve(IPPROTO_MPTCP)
+    async with server, httpx.AsyncClient(transport=MptcpTransport("127.0.0.1")) as client:
+        assert (await client.get(f"http://127.0.0.2:{port}/")).status_code == 200
+
+
+@needs_mptcp
+async def test_without_a_backup_a_dead_address_is_an_error():
+    server, port, _ = await serve(IPPROTO_MPTCP)
+    async with server, httpx.AsyncClient(transport=MptcpTransport()) as client:
+        with pytest.raises(httpx.ConnectError):
+            await client.get(f"http://127.0.0.2:{port}/")

@@ -100,6 +100,8 @@ def drone_env(setup: str, fault: str, seed: int) -> str:
     ]
     for mechanism, on in SETUPS[setup].items():
         lines.append(f"DRONE_SENDER__{mechanism.upper()}__ENABLED={str(on).lower()}")
+    if SETUPS[setup]["multipath_tcp"]:  # where to connect when wifi is down
+        lines.append(f"DRONE_SENDER__MULTIPATH_TCP__BACKUP_HOST={GS_LTE}")
     return "\n".join(lines) + "\n"
 
 

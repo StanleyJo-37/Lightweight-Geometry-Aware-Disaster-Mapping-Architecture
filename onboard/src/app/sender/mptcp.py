@@ -27,6 +27,9 @@ IPPROTO_MPTCP = getattr(socket, "IPPROTO_MPTCP", 262)
 _SOL_MPTCP = 284
 _MPTCP_INFO = 1
 _FALLBACK_FLAG = 1  # MPTCP_INFO_FLAG_FALLBACK
+# How long the first address may take when there is a backup to try. Enough for a slow
+# link (the F3 fault has a 0.5 s delay) and one lost packet.
+FIRST_TRY_S = 3.0
 
 
 @dataclass(frozen=True)
@@ -125,7 +128,8 @@ class _Stream(httpcore.AsyncNetworkStream):
 
 
 class MptcpBackend(httpcore.AsyncNetworkBackend):
-    def __init__(self) -> None:
+    def __init__(self, backup_host: str | None = None) -> None:
+        self._backup_host = backup_host
         self.last: MptcpStatus | None = None
         self._sock: socket.socket | None = None
 
@@ -138,6 +142,18 @@ class MptcpBackend(httpcore.AsyncNetworkBackend):
 
     async def connect_tcp(
         self, host, port, timeout=None, local_address=None, socket_options=None
+    ) -> httpcore.AsyncNetworkStream:
+        """Connect to `host`, or to the backup host if that does not work."""
+        if self._backup_host is None:
+            return await self._connect(host, port, timeout, local_address, socket_options)
+        first = FIRST_TRY_S if timeout is None else min(timeout, FIRST_TRY_S)
+        try:
+            return await self._connect(host, port, first, local_address, socket_options)
+        except (httpcore.ConnectError, httpcore.ConnectTimeout):
+            return await self._connect(self._backup_host, port, timeout, local_address, socket_options)
+
+    async def _connect(
+        self, host, port, timeout, local_address, socket_options
     ) -> httpcore.AsyncNetworkStream:
         loop = asyncio.get_running_loop()
         try:
@@ -175,9 +191,9 @@ class MptcpTransport(httpx.AsyncHTTPTransport):
     """httpx's normal HTTP transport with the connection pool on MptcpBackend.
     One connection is enough for the uplink, and it is kept alive between requests."""
 
-    def __init__(self) -> None:
+    def __init__(self, backup_host: str | None = None) -> None:
         super().__init__(limits=httpx.Limits(max_connections=1))
-        self.backend = MptcpBackend()
+        self.backend = MptcpBackend(backup_host)
         # httpx offers no hook for the network backend, so the pool is rebuilt.
         self._pool = httpcore.AsyncConnectionPool(
             max_connections=1,

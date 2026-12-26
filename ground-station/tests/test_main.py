@@ -2,7 +2,7 @@ import socket
 
 import pytest
 
-from app.main import IPPROTO_MPTCP, listening_socket
+from app.main import IPPROTO_MPTCP, listening_socket, server_config
 
 
 def test_listening_socket_is_plain_tcp_by_default():
@@ -18,3 +18,8 @@ def test_listening_socket_can_be_mptcp():
         pytest.skip("kernel has no MPTCP")
     assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_PROTOCOL) == IPPROTO_MPTCP
     sock.close()
+
+
+def test_an_mptcp_connection_outlives_a_change_of_path():
+    assert server_config(mptcp=True).timeout_keep_alive > 30
+    assert server_config(mptcp=False).timeout_keep_alive == 5  # uvicorn's default

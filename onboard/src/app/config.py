@@ -77,6 +77,10 @@ class DamageFirstConfig(SharedBaseConfig):
 
 class MultipathTCPConfig(SharedBaseConfig):
     enabled: bool = False
+    # The ground station's address on the second path. A new connection goes there when
+    # the uplink url's address does not answer: MPTCP only adds paths to a connection
+    # that is already open. None = only the url's address.
+    backup_host: str | None = None
     
 # Resilient Mechanisms -- End
 

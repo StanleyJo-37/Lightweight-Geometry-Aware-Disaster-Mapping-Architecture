@@ -96,6 +96,8 @@ def test_drone_env_has_the_labels_and_the_setups_switches():
     assert env["DRONE_SENDER__ADAPTIVE_QUALITY__ENABLED"] == "true"
     assert env["DRONE_SENDER__DAMAGE_FIRST__ENABLED"] == "false"
     assert env["DRONE_SENDER__MULTIPATH_TCP__ENABLED"] == "false"
+    assert "DRONE_SENDER__MULTIPATH_TCP__BACKUP_HOST" not in env
+    assert "DRONE_SENDER__MULTIPATH_TCP__BACKUP_HOST=172.28.2.10\n" in rm.drone_env("S5", "F4", 1)
 
 
 def test_interface_for_finds_the_name_by_address():

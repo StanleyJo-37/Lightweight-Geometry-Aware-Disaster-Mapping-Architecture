@@ -57,6 +57,7 @@ class Uplink:
         transport: httpx.AsyncBaseTransport | None = None,
         chunk_bytes: int = CHUNK_BYTES,
         mptcp: bool = False,
+        mptcp_backup_host: str | None = None,
     ):
         self._url = url.rstrip("/")
         self._chunk_bytes = chunk_bytes
@@ -65,7 +66,7 @@ class Uplink:
         # Linux kernel MPTCP (see sender/mptcp.py) unless a transport is given.
         self._mptcp = None
         if mptcp and transport is None:
-            transport = self._mptcp = MptcpTransport()
+            transport = self._mptcp = MptcpTransport(mptcp_backup_host)
         # With one request at a time, this timeout is the "no progress" timeout:
         # each chunk must be confirmed within timeout_s.
         self._client = httpx.AsyncClient(
